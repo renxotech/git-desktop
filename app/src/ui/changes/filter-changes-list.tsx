@@ -83,6 +83,7 @@ import {
 import { ChangesListFilterOptions } from './changes-list-filter-options'
 import { HookProgress } from '../../lib/git'
 import { formatNumber } from '../../lib/format-number'
+import { CommitIdentityMode } from '../../lib/managed-commit-identity'
 
 export interface IChangesListItem extends IFilterListItem {
   readonly id: string
@@ -109,6 +110,7 @@ const StashIcon: OcticonSymbolVariant = {
 const GitIgnoreFileName = '.gitignore'
 
 interface IFilterChangesListProps {
+  readonly commitIdentityMode?: CommitIdentityMode
   readonly repository: Repository
   readonly repositoryAccount: Account | null
   readonly workingDirectory: WorkingDirectoryStatus
@@ -1003,6 +1005,7 @@ export class FilterChangesList extends React.Component<
 
     return (
       <CommitMessage
+        commitIdentityMode={this.props.commitIdentityMode}
         onCreateCommit={this.props.onCreateCommit}
         branch={this.props.branch}
         mostRecentLocalCommit={this.props.mostRecentLocalCommit}
@@ -1060,6 +1063,7 @@ export class FilterChangesList extends React.Component<
         onCancelGenerateCommitMessage={this.onCancelGenerateCommitMessage}
         onCommitMessageFocusSet={this.onCommitMessageFocusSet}
         onRefreshAuthor={this.onRefreshAuthor}
+        onUpdateCommitEmail={this.onUpdateCommitEmail}
         onShowPopup={this.onShowPopup}
         onShowFoldout={this.onShowFoldout}
         onCommitSpellcheckEnabledChanged={this.onCommitSpellcheckEnabledChanged}
@@ -1119,6 +1123,9 @@ export class FilterChangesList extends React.Component<
 
   private onRefreshAuthor = () =>
     this.props.dispatcher.refreshAuthor(this.props.repository)
+
+  private onUpdateCommitEmail = (email: string) =>
+    this.props.dispatcher.updateCommitEmail(this.props.repository, email)
 
   private onCommitMessageFocusSet = () =>
     this.props.dispatcher.setCommitMessageFocus(false)

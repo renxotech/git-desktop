@@ -73,6 +73,10 @@ import { RepositoryStateCache } from '../../lib/stores/repository-state-cache'
 import { getTipSha } from '../../lib/tip'
 
 import { Account, IAccountIdentity } from '../../models/account'
+import {
+  CommitIdentityMode,
+  ICommitIdentityEdit,
+} from '../../lib/managed-commit-identity'
 import { AppMenu, ExecutableMenuItem } from '../../models/app-menu'
 import { Author, UnknownAuthor } from '../../models/author'
 import { Branch, IAheadBehind } from '../../models/branch'
@@ -1409,9 +1413,50 @@ export class Dispatcher {
     return this.appStore._signOutAccount(account)
   }
 
+  /** Save Desktop's authorship mode and explicitly edited account identity fields. */
+  public updateCommitIdentitySettings(
+    mode: CommitIdentityMode,
+    edits: ReadonlyArray<ICommitIdentityEdit>
+  ): Promise<void> {
+    return this.appStore._updateCommitIdentitySettings(mode, edits)
+  }
+
+  /** Update the identity supplying this repository's future commit email. */
+  public updateCommitEmail(
+    repository: Repository,
+    email: string
+  ): Promise<void> {
+    return this.appStore._updateCommitEmail(repository, email)
+  }
+
   /** Explicitly change the account assigned to a local repository. */
   public updateRepositoryAccount(repository: Repository, login: string | null) {
     return this.appStore._updateRepositoryAccount(repository, login)
+  }
+
+  /** Show the dialog for assigning repositories to the account. */
+  public showManageAccountRepositories(account: Account) {
+    return this.appStore._showManageAccountRepositories(account)
+  }
+
+  /**
+   * Begin a sign-in from Account settings, offering to assign repositories
+   * when it adds a previously unknown account.
+   */
+  public showAccountSettingsSignIn(kind: 'dotcom' | 'enterprise') {
+    return this.appStore._showAccountSettingsSignIn(kind)
+  }
+
+  /**
+   * Assign the selected repositories to the account, clearing the assignment
+   * of shown repositories that were assigned to it but aren't selected.
+   */
+  public updateAccountRepositories(
+    account: Account,
+    shown: ReadonlySet<number>,
+    selected: ReadonlySet<number>
+  ) {
+    return this.appStore._updateAccountRepositories(account, shown, selected)
   }
 
   /** Resolve an account, prompting only for a user-initiated operation. */

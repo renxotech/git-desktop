@@ -4,7 +4,7 @@ import {
   EditorTarget,
 } from '../../lib/editors/configured-editor'
 import * as React from 'react'
-import { Account, isDotComAccount } from '../../models/account'
+import { Account, isDotComAccount, isSameAccount } from '../../models/account'
 import { PreferencesTab } from '../../models/preferences'
 import { Dispatcher } from '../dispatcher'
 import { TabBar, TabBarType } from '../tab-bar'
@@ -96,8 +96,15 @@ import {
   saveGitExecutableSelection,
   validateGitExecutable,
 } from '../../lib/git/executable'
+import {
+  CommitIdentityMode,
+  ICommitIdentityEdit,
+  ICommitIdentitySettings,
+  isValidManagedCommitIdentity,
+} from '../../lib/managed-commit-identity'
 
 interface IPreferencesProps {
+  readonly commitIdentitySettings: ICommitIdentitySettings
   readonly dispatcher: Dispatcher
   readonly accounts: ReadonlyArray<Account>
   readonly repository: Repository | null
@@ -145,6 +152,8 @@ interface IPreferencesProps {
 
 interface IPreferencesState {
   readonly editorError?: string
+  readonly commitIdentityMode: CommitIdentityMode
+  readonly commitIdentityEdits: ReadonlyArray<ICommitIdentityEdit>
   readonly selectedIndex: PreferencesTab
   readonly committerName: string
   readonly committerEmail: string
@@ -252,6 +261,8 @@ export class Preferences extends React.Component<
           return { kind: 'bundled' } as const
         }
       })(),
+      commitIdentityMode: props.commitIdentitySettings.mode,
+      commitIdentityEdits: [],
       committerName: '',
       committerEmail: '',
       defaultBranch: '',
@@ -534,12 +545,16 @@ export class Preferences extends React.Component<
 
   private onDotComSignIn = () => {
     this.props.onDismissed()
-    this.props.dispatcher.showDotComSignInDialog()
+    this.props.dispatcher.showAccountSettingsSignIn('dotcom')
   }
 
   private onEnterpriseSignIn = () => {
     this.props.onDismissed()
-    this.props.dispatcher.showEnterpriseSignInDialog()
+    this.props.dispatcher.showAccountSettingsSignIn('enterprise')
+  }
+
+  private onManageRepositories = (account: Account) => {
+    this.props.dispatcher.showManageAccountRepositories(account)
   }
 
   private onCopilotSignIn = () => {
@@ -601,6 +616,7 @@ export class Preferences extends React.Component<
             onDotComSignIn={this.onDotComSignIn}
             onEnterpriseSignIn={this.onEnterpriseSignIn}
             onLogout={this.onLogout}
+            onManageRepositories={this.onManageRepositories}
           />
         )
         break
@@ -694,6 +710,10 @@ export class Preferences extends React.Component<
               gitExecutableSelection={this.state.gitExecutableSelection}
               gitExecutableError={this.state.gitExecutableError}
               onGitExecutableChanged={this.onGitExecutableChanged}
+              commitIdentityMode={this.state.commitIdentityMode}
+              managedIdentities={this.getManagedIdentities()}
+              onCommitIdentityModeChanged={this.onCommitIdentityModeChanged}
+              onManagedIdentityChanged={this.onManagedIdentityChanged}
               name={this.state.committerName}
               email={this.state.committerEmail}
               accounts={this.props.accounts}
@@ -1086,8 +1106,12 @@ export class Preferences extends React.Component<
 
   private renderFooter() {
     const hasDisabledError =
-      this.state.disallowedCharactersMessage != null ||
-      this.state.isLoadingGitConfig
+      this.state.isLoadingGitConfig ||
+      (this.state.commitIdentityMode === 'git'
+        ? this.state.disallowedCharactersMessage != null
+        : this.getManagedIdentities().some(
+            identity => !isValidManagedCommitIdentity(identity)
+          ))
 
     return (
       <DialogFooter>
@@ -1103,6 +1127,39 @@ export class Preferences extends React.Component<
     gitExecutableSelection: GitExecutableSelection
   ) => {
     this.setState({ gitExecutableSelection, gitExecutableError: undefined })
+  }
+
+  private onCommitIdentityModeChanged = (
+    commitIdentityMode: CommitIdentityMode
+  ) => {
+    this.setState({ commitIdentityMode })
+  }
+
+  private getManagedIdentities() {
+    return this.props.commitIdentitySettings.identities.map(identity => {
+      const edit = this.state.commitIdentityEdits.find(e =>
+        isSameAccount(e, identity)
+      )
+      // Mirror how saving turns staged edits into overrides.
+      return {
+        ...identity,
+        ...edit,
+        nameOverridden: identity.nameOverridden || edit?.name !== undefined,
+        emailOverridden: identity.emailOverridden || edit?.email !== undefined,
+      }
+    })
+  }
+
+  private onManagedIdentityChanged = (edit: ICommitIdentityEdit) => {
+    this.setState(state => ({
+      commitIdentityEdits: [
+        ...state.commitIdentityEdits.filter(i => !isSameAccount(i, edit)),
+        {
+          ...state.commitIdentityEdits.find(i => isSameAccount(i, edit)),
+          ...edit,
+        },
+      ],
+    }))
   }
 
   private onSave = async () => {
@@ -1205,6 +1262,7 @@ export class Preferences extends React.Component<
       let shouldRefreshAuthor = false
 
       if (
+        this.state.commitIdentityMode === 'git' &&
         !this.state.gitConfigUnavailable &&
         this.state.committerName !== this.state.initialCommitterName
       ) {
@@ -1213,12 +1271,20 @@ export class Preferences extends React.Component<
       }
 
       if (
+        this.state.commitIdentityMode === 'git' &&
         !this.state.gitConfigUnavailable &&
         this.state.committerEmail !== this.state.initialCommitterEmail
       ) {
         await setGlobalConfigValue('user.email', this.state.committerEmail)
         shouldRefreshAuthor = true
       }
+
+      await dispatcher.updateCommitIdentitySettings(
+        this.state.commitIdentityMode,
+        this.state.commitIdentityMode === 'desktop'
+          ? this.state.commitIdentityEdits
+          : []
+      )
 
       if (this.props.repository !== null && shouldRefreshAuthor) {
         dispatcher.refreshAuthor(this.props.repository)
