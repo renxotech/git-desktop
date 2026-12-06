@@ -122,7 +122,8 @@
     "webpack-hot-middleware": "^2.25.1",
     "webpack-merge": "^6.0.1",
     "@typescript/native": "npm:typescript@7.0.2",
-    "esbuild-loader": "4.5.0"
+    "esbuild-loader": "4.5.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.0",

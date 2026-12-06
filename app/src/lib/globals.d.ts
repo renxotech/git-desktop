@@ -51,6 +51,9 @@ declare const __RELEASE_CHANNEL__:
 declare const __UPDATES_URL__: string
 declare const __AI_BUILD_FLAGS__: import('./ai/build-flags').IAIBuildFlags
 
+/** The URL for fetching release notes changelog metadata. */
+declare const __CHANGELOG_URL__: string
+
 /** The URL for fatal exception reports. */
 declare const __ERROR_REPORTING_ENDPOINT__: string | undefined
 

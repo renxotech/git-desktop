@@ -9,7 +9,8 @@ import { Octicon } from '../octicons'
 import * as octicons from '../octicons/octicons.generated'
 import { HighlightText } from '../lib/highlight-text'
 import classNames from 'classnames'
-import { TooltippedContent } from '../lib/tooltipped-content'
+import { createObservableRef } from '../lib/observable-ref'
+import { Tooltip } from '../lib/tooltip'
 import { enableAccessibleListToolTips } from '../../lib/feature-flag'
 
 interface IWorktreeListItemProps {
@@ -18,7 +19,52 @@ interface IWorktreeListItemProps {
   readonly matches: IMatches
 }
 
+/**
+ * Renders the tooltip content for a worktree list item.
+ *
+ * Shows the full worktree name (including a missing indicator when prunable),
+ * the full path on disk, and the branch name or full HEAD commit SHA when
+ * detached.
+ */
+export function renderWorktreeListItemTooltip(
+  worktree: WorktreeEntry
+): JSX.Element {
+  return (
+    <div className="worktree-list-item-tooltip list-item-tooltip">
+      <div>
+        <div className="label">Name: </div>
+        <div className="value">
+          {getWorktreeDisplayName(worktree)}
+          {worktree.isPrunable && ' (missing)'}
+        </div>
+      </div>
+      <div>
+        <div className="label">Path: </div>
+        <div className="value">{worktree.path}</div>
+      </div>
+      {(worktree.branch || worktree.head) && (
+        <div>
+          <div className="label">
+            {worktree.branch ? 'Branch: ' : 'Commit: '}
+          </div>
+          <div className="value">
+            {worktree.branch ? getWorktreeDescription(worktree) : worktree.head}
+          </div>
+        </div>
+      )}
+      {!worktree.isPrunable && worktree.hasUncommittedChanges && (
+        <div>
+          <div className="label">Status: </div>
+          <div className="value">Uncommitted changes</div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export class WorktreeListItem extends React.Component<IWorktreeListItemProps> {
+  private readonly listItemRef = createObservableRef<HTMLDivElement>()
+
   public render() {
     const { worktree, isCurrentWorktree, matches } = this.props
     const name = getWorktreeDisplayName(worktree)
@@ -37,35 +83,23 @@ export class WorktreeListItem extends React.Component<IWorktreeListItemProps> {
     })
 
     return (
-      <div className={className}>
+      <div className={className} ref={this.listItemRef}>
+        <Tooltip
+          target={this.listItemRef}
+          disabled={enableAccessibleListToolTips()}
+        >
+          {renderWorktreeListItemTooltip(worktree)}
+        </Tooltip>
         <Octicon className="icon" symbol={icon} />
-        <TooltippedContent
-          className="name"
-          tooltip={name}
-          onlyWhenOverflowed={true}
-          tagName="div"
-          disabled={enableAccessibleListToolTips()}
-        >
+        <div className="name">
           <HighlightText text={name} highlight={matches.title} />
-        </TooltippedContent>
+        </div>
         {isMissing && <div className="missing-indicator">(missing)</div>}
-        <TooltippedContent
-          className="description"
-          tooltip={worktree.branch ?? worktree.head}
-          onlyWhenOverflowed={true}
-          tagName="div"
-          disabled={enableAccessibleListToolTips()}
-        >
-          {description}
-        </TooltippedContent>
+        <div className="description">{description}</div>
         {!isMissing && worktree.hasUncommittedChanges && (
-          <TooltippedContent
-            className="change-indicator-wrapper"
-            tooltip="There are uncommitted changes in this worktree"
-            disabled={enableAccessibleListToolTips()}
-          >
+          <span className="change-indicator-wrapper" aria-hidden="true">
             <Octicon symbol={octicons.dotFill} />
-          </TooltippedContent>
+          </span>
         )}
       </div>
     )
