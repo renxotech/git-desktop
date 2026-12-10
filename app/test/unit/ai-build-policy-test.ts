@@ -76,9 +76,12 @@ describe('AI build policy', () => {
     const old = __AI_BUILD_FLAGS__
     Object.assign(globalThis, { __AI_BUILD_FLAGS__: getAIBuildFlags({}) })
     t.after(() => Object.assign(globalThis, { __AI_BUILD_FLAGS__: old }))
-    const account = makeCopilotAccount()
+    const account = Object.assign(makeCopilotAccount(), {
+      features: ['desktop_copilot_assisted_commits'],
+    })
     assert.equal(enableCommitMessageGeneration(account), false)
     assert.equal(enableCopilotSdkCommitMessageGeneration(account), false)
+    assert.equal(enableCopilotAssistedCommit(account), false)
     for (const enabled of [
       enableAIProviderSettings,
       enableCopilotAccountInfo,

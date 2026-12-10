@@ -42,7 +42,6 @@ function setup() {
     onViewCommitOnGitHub: () => {},
     hideWhitespaceInDiff: false,
     showSideBySideDiff: false,
-    onOpenBinaryFile: () => {},
     onOpenSubmodule: () => {},
     onChangeImageDiffType: () => {},
     onDiffOptionsOpened: () => {},

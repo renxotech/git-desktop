@@ -716,13 +716,13 @@ export class FileHistoryExplorer extends React.Component<IProps, IState> {
               repository={this.props.repository}
               file={contents.file}
               diff={diff}
+              isLoadingDiff={false}
               fileContents={contents}
               readOnly={true}
               imageDiffType={this.state.imageType}
               hideWhitespaceInDiff={this.state.whitespace}
               showSideBySideDiff={this.state.sideBySide}
               showDiffCheckMarks={false}
-              onOpenBinaryFile={() => {}}
               onChangeImageDiffType={imageType => this.setState({ imageType })}
               onHideWhitespaceInDiffChanged={whitespace =>
                 this.setState({ whitespace }, this.compare)
