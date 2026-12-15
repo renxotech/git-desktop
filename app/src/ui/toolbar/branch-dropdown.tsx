@@ -143,7 +143,8 @@ export class BranchDropdown extends React.Component<IBranchDropdownProps> {
       (this.props.repositoryState.checkoutProgress ||
         isAssistedCommitRepositoryLocked(
           this.props.repositoryState.changesState.assistedCommit
-        ))
+        ) ||
+        isRepositoryAffectedByAssistedCommit(this.props.repository.path))
     ) {
       return
     }
@@ -244,7 +245,8 @@ export class BranchDropdown extends React.Component<IBranchDropdownProps> {
     }
 
     const isOpen = this.props.isOpen
-    const currentState: DropdownState = isOpen && canOpen ? 'open' : 'closed'
+    const currentState: DropdownState =
+      isOpen && canOpen && !disabled ? 'open' : 'closed'
     const buttonClassName = classNames('branch-toolbar-button', 'nudge-arrow', {
       'nudge-arrow-up': this.props.shouldNudge,
     })
