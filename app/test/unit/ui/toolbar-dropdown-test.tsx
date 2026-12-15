@@ -81,6 +81,7 @@ function createMinimalRepositoryState(
       assistedCommit,
     },
     checkoutProgress: null,
+    worktrees: [],
   } as unknown as IRepositoryState
 }
 
@@ -147,6 +148,7 @@ describe('ToolbarDropdown focus trap', () => {
         dispatcher={{} as Dispatcher}
         repository={repository}
         repositoryState={repositoryState}
+        getFolderActions={() => []}
         branchDropdownWidth={{ value: 250, min: 150, max: 400 }}
         isOpen={true}
         onDropDownStateChanged={() => {}}
@@ -173,6 +175,7 @@ describe('ToolbarDropdown focus trap', () => {
         dispatcher={{} as Dispatcher}
         repository={repository}
         worktrees={[]}
+        getFolderActions={() => []}
         isOpen={true}
         onDropDownStateChanged={() => {}}
         enableFocusTrap={true}
