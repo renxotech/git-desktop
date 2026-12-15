@@ -17,6 +17,7 @@ import {
   BranchGroupIdentifier,
 } from './group-branches'
 import { NoBranches } from './no-branches'
+import { isRegexFilterText } from '../lib/filter-query'
 import { SelectionDirection, ClickSource } from '../lib/list'
 import { generateBranchContextMenuItems } from './branch-list-item-context-menu'
 import { IMenuItem, showContextualMenu } from '../../lib/menu-item'
@@ -296,7 +297,11 @@ export class BranchList extends React.Component<
         renderGroupHeader={this.renderGroupHeader}
         onItemClick={this.onItemClick}
         onSelectionChanged={this.onSelectionChanged}
-        onEnterPressedWithoutFilteredItems={this.onCreateNewBranch}
+        onEnterPressedWithoutFilteredItems={
+          isRegexFilterText(this.props.filterText)
+            ? undefined
+            : this.onCreateNewBranch
+        }
         groups={this.groups}
         invalidationProps={this.invalidationProp}
         renderPostFilter={this.onRenderNewButton}
@@ -468,7 +473,11 @@ export class BranchList extends React.Component<
 
   private onCreateNewBranch = () => {
     if (this.props.onCreateNewBranch) {
-      this.props.onCreateNewBranch(this.props.filterText)
+      // A regex isn't a useful branch name, so start from a blank one.
+      const { filterText } = this.props
+      this.props.onCreateNewBranch(
+        isRegexFilterText(filterText) ? '' : filterText
+      )
     }
   }
 }

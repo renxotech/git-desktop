@@ -79,6 +79,7 @@ import {
   getNoResultsMessage,
   hasActiveFilters,
   applyFilters,
+  matchChangesFilter,
 } from './filter-changes-logic'
 import { ChangesListFilterOptions } from './changes-list-filter-options'
 import { HookProgress } from '../../lib/git'
@@ -1407,7 +1408,7 @@ export class FilterChangesList extends React.Component<
     )
 
     const disableAllCheckbox =
-      files.length === 0 ||
+      visibleFiles === 0 ||
       this.isSelectionDisabled ||
       rebaseConflictState !== null
 
@@ -1493,6 +1494,7 @@ export class FilterChangesList extends React.Component<
                 : ''
             }
             filterTextBox={this.filterTextBox}
+            matchItems={matchChangesFilter}
             onFilterListResultsChanged={this.onFilterListResultsChanged}
             selectedItems={this.state.selectedItems}
             selectionMode="multi"
