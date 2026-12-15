@@ -194,7 +194,7 @@ describe('repository health dialogs', () => {
     view.unmount()
   })
 
-  it('updates the unmerged list when the comparison target changes', async t => {
+  it('scans remote branches only when requested and updates the comparison target', async t => {
     const electron = await import('electron')
 
     const previousSend = electron.ipcRenderer.send
@@ -213,14 +213,17 @@ describe('repository health dialogs', () => {
       ['checkout', '-b', 'feature'],
 
       ['commit', '--allow-empty', '-m', 'feature'],
+      ['update-ref', 'refs/remotes/upstream/feature', 'HEAD'],
 
       ['checkout', 'master'],
     ]) {
       await git(args, repository.path, 'unmergedDialogTest')
     }
 
+    const dialog = React.createRef<UnmergedBranchesDialog>()
     const view = render(
       <UnmergedBranchesDialog
+        ref={dialog}
         dispatcher={{} as Dispatcher}
         allBranches={[]}
         currentBranch={null}
@@ -234,8 +237,24 @@ describe('repository health dialogs', () => {
       timeout: 15000,
     })
 
-    fireEvent.change(screen.getByLabelText('Not merged into'), {
-      target: { value: 'refs/heads/feature' },
+    assert(dialog.current)
+    assert(dialog.current.state.branches.every(b => !b.remote))
+    assert(dialog.current.state.targets.every(b => !b.remote))
+    assert(
+      dialog.current.state.loadedBranches.every(
+        b => b.type === BranchType.Local
+      )
+    )
+
+    const includeRemotes = screen.getByLabelText('Include remote branches')
+    const target = screen.getByLabelText<HTMLSelectElement>('Not merged into')
+    fireEvent.click(includeRemotes)
+    await waitFor(() => assert.ok(screen.getByText('2 unmerged branches')), {
+      timeout: 15000,
+    })
+
+    fireEvent.change(target, {
+      target: { value: 'refs/remotes/upstream/feature' },
     })
 
     await waitFor(() => assert.ok(screen.getByText('No matching branches.')), {
@@ -248,10 +267,16 @@ describe('repository health dialogs', () => {
       0
     )
 
+    fireEvent.click(includeRemotes)
+    await waitFor(() => assert.ok(screen.getByText('1 unmerged branches')), {
+      timeout: 15000,
+    })
+    assert.equal(target.value, 'HEAD')
+    assert(dialog.current.state.branches.every(b => !b.remote))
     view.unmount()
   })
 
-  it('selects a merged branch for confirmed removal and protects the current branch', async t => {
+  it('offers remote deletion for a merged local branch with an upstream', async t => {
     const electron = await import('electron')
 
     const previousSend = electron.ipcRenderer.send
@@ -272,7 +297,14 @@ describe('repository health dialogs', () => {
       'mergedDialogTest'
     )
 
-    await git(['branch', 'finished'], repository.path, 'mergedDialogTest')
+    for (const args of [
+      ['branch', 'finished'],
+      ['remote', 'add', 'origin', '.'],
+      ['update-ref', 'refs/remotes/origin/finished', 'HEAD'],
+      ['branch', '--set-upstream-to=origin/finished', 'finished'],
+    ]) {
+      await git(args, repository.path, 'mergedDialogTest')
+    }
 
     const sha = (
       await git(['rev-parse', 'HEAD'], repository.path, 'mergedDialogTest')
@@ -314,13 +346,14 @@ describe('repository health dialogs', () => {
       />
     )
 
-    await waitFor(() => assert.ok(screen.getByText('2 merged branches')), {
+    await waitFor(() => assert.ok(screen.getByText('1 merged branches')), {
       timeout: 15000,
     })
 
-    fireEvent.click(screen.getByRole('radio', { name: /master/, hidden: true }))
-
-    assert.ok(screen.getByText('The current branch cannot be removed.'))
+    assert.equal(
+      screen.queryByRole('radio', { name: /master/, hidden: true }),
+      null
+    )
 
     fireEvent.click(
       screen.getByRole('radio', { name: /finished/, hidden: true })
@@ -330,7 +363,9 @@ describe('repository health dialogs', () => {
       screen.getByRole('button', { name: /Remove Branch/, hidden: true })
     )
 
-    assert.ok(screen.getByRole('button', { name: 'Delete', hidden: true }))
+    await waitFor(() =>
+      assert.ok(screen.getByLabelText('Yes, delete this branch on the remote'))
+    )
 
     view.unmount()
   })

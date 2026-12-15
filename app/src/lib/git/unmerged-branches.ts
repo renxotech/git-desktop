@@ -37,14 +37,14 @@ function parseBranchRefs(output: string): IBranchTarget[] {
 }
 
 export async function getUnmergedBranchTargets(
-  path: string
+  path: string,
+  ...prefixes: string[]
 ): Promise<ReadonlyArray<IBranchTarget>> {
   const result = await git(
     [
       'for-each-ref',
       '--format=%(refname)%00%(symref)%00%(committerdate:iso8601)',
-      'refs/heads',
-      'refs/remotes',
+      ...(prefixes.length ? prefixes : ['refs/heads', 'refs/remotes']),
     ],
     path,
     'unmergedBranchTargets'
@@ -56,7 +56,8 @@ export async function getUnmergedBranchTargets(
 export async function getUnmergedBranches(
   path: string,
   target = 'HEAD',
-  merged = false
+  merged = false,
+  ...prefixes: string[]
 ): Promise<ReadonlyArray<IUnmergedBranch>> {
   // Resolve once so all counts refer to the same target even if a ref moves.
   const commit = await git(
@@ -73,8 +74,7 @@ export async function getUnmergedBranches(
       '--sort=refname',
       '--sort=-committerdate',
       '--format=%(refname)%00%(symref)%00%(committerdate:iso8601)',
-      'refs/heads',
-      'refs/remotes',
+      ...(prefixes.length ? prefixes : ['refs/heads', 'refs/remotes']),
     ],
     path,
     'unmergedBranches'

@@ -11,6 +11,7 @@ import { DeleteBranch, DeleteRemoteBranch } from '../delete-branch'
 import { ComputedAction } from '../../models/computed-action'
 import { determineMergeability } from '../../lib/git/merge-tree'
 import { getBranches } from '../../lib/git/for-each-ref'
+import { getUpstreamRefForRef } from '../../lib/git/rev-parse'
 import {
   getUnmergedBranches,
   getUnmergedBranchTargets,
@@ -39,6 +40,7 @@ interface IState {
   readonly busy:
     | 'loading-branches'
     | 'checking-worktree'
+    | 'checking-upstream'
     | 'merging'
     | 'removing-worktree'
     | null
@@ -50,6 +52,7 @@ interface IState {
   readonly metadataBackup: string | null
   readonly removal: IWorktreeBranchRemoval | null
   readonly deleting: Branch | null
+  readonly deletingHasRemote: boolean
 }
 export class UnmergedBranchesDialog extends React.Component<IProps, IState> {
   private request = 0
@@ -67,6 +70,7 @@ export class UnmergedBranchesDialog extends React.Component<IProps, IState> {
       selected: '',
       filter: '',
       deleting: null,
+      deletingHasRemote: false,
       removal: null,
       includeIgnored: false,
       includeSubmodules: false,
@@ -81,19 +85,23 @@ export class UnmergedBranchesDialog extends React.Component<IProps, IState> {
   }
   private refresh = async () => {
     const request = ++this.request
-    const { target } = this.state
+    const { target, includeRemotes } = this.state
+    const prefixes = includeRemotes
+      ? ['refs/heads', 'refs/remotes']
+      : ['refs/heads']
     this.setState({ busy: 'loading-branches', error: null, selected: '' })
     try {
       const [targets, branches, loadedBranches] = await Promise.all([
-        getUnmergedBranchTargets(this.props.repository.path),
+        getUnmergedBranchTargets(this.props.repository.path, ...prefixes),
         getUnmergedBranches(
           this.props.repository.path,
           target,
-          this.props.merged
+          this.props.merged,
+          ...prefixes
         ),
         // The app's cached branch list can omit refs from secondary remotes.
         // Load full Branch metadata for the refs displayed by this dialog.
-        getBranches(this.props.repository),
+        getBranches(this.props.repository, ...prefixes),
       ])
       if (request === this.request) {
         this.setState({ targets, branches, loadedBranches, busy: null })
@@ -183,19 +191,56 @@ export class UnmergedBranchesDialog extends React.Component<IProps, IState> {
   private onFilterChanged = (e: React.ChangeEvent<HTMLInputElement>) =>
     this.setState({ filter: e.currentTarget.value, selected: '' })
   private onRemotesChanged = (e: React.ChangeEvent<HTMLInputElement>) =>
-    this.setState({ includeRemotes: e.currentTarget.checked, selected: '' })
+    this.setState(
+      {
+        includeRemotes: e.currentTarget.checked,
+        target:
+          !e.currentTarget.checked &&
+          this.state.target.startsWith('refs/remotes/')
+            ? 'HEAD'
+            : this.state.target,
+      },
+      this.refresh
+    )
   private onSelectionChanged = (e: React.ChangeEvent<HTMLInputElement>) =>
     this.setState({ selected: e.currentTarget.value })
-  private onRemove = () => {
+  private onRemove = async () => {
     const branch = this.state.branches.find(b => b.ref === this.state.selected)
     const selected = this.state.loadedBranches.find(b => b.ref === branch?.ref)
     if (
-      !this.state.busy &&
-      !this.actionInProgress &&
-      selected &&
-      this.removalReason(branch) === null
+      this.state.busy ||
+      this.actionInProgress ||
+      !selected ||
+      this.removalReason(branch) !== null
     ) {
-      this.setState({ deleting: selected })
+      return
+    }
+    if (selected.type === BranchType.Remote || !selected.upstreamRemoteName) {
+      this.setState({ deleting: selected, deletingHasRemote: false })
+      return
+    }
+
+    this.actionInProgress = true
+    this.setState({ busy: 'checking-upstream', error: null })
+    const request = ++this.request
+    try {
+      const upstream = await getUpstreamRefForRef(
+        this.props.repository.path,
+        selected.ref.slice('refs/heads/'.length)
+      )
+      if (request === this.request) {
+        this.setState({
+          busy: null,
+          deleting: selected,
+          deletingHasRemote: upstream?.startsWith('refs/remotes/') ?? false,
+        })
+      }
+    } catch (error) {
+      if (request === this.request) {
+        this.setState({ busy: null, error: errorMessage(error) })
+      }
+    } finally {
+      this.actionInProgress = false
     }
   }
 
@@ -274,6 +319,8 @@ export class UnmergedBranchesDialog extends React.Component<IProps, IState> {
     const busyMessage =
       this.state.busy === 'checking-worktree'
         ? 'Checking worktree and branch…'
+        : this.state.busy === 'checking-upstream'
+        ? 'Checking the remote-tracking branch…'
         : this.state.busy === 'merging'
         ? 'Preparing merge…'
         : this.state.busy === 'removing-worktree'
@@ -289,7 +336,6 @@ export class UnmergedBranchesDialog extends React.Component<IProps, IState> {
         (!merged ||
           (b.ref !== this.props.currentBranch?.ref &&
             b.ref !== currentUpstreamRef)) &&
-        (includeRemotes || !b.remote) &&
         b.name.toLowerCase().includes(this.state.filter.toLowerCase())
     )
     const selectedResult = branches.find(b => b.ref === this.state.selected)
@@ -475,9 +521,7 @@ export class UnmergedBranchesDialog extends React.Component<IProps, IState> {
       ) : (
         <DeleteBranch
           {...common}
-          existsOnRemote={this.state.loadedBranches.some(
-            b => b.name === deleting.upstream
-          )}
+          existsOnRemote={this.state.deletingHasRemote}
         />
       )
     }
