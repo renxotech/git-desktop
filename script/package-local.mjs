@@ -17,7 +17,7 @@ import { promisify } from 'node:util'
 
 const require = createRequire(import.meta.url)
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const bundle = join(root, 'out')
+const bundle = join(root, 'out', 'local-build')
 const dist = process.env.DESKTOP_DIST_ROOT
   ? resolve(process.env.DESKTOP_DIST_ROOT)
   : join(root, 'dist')
@@ -44,10 +44,7 @@ try {
   const app = join(staging, 'resources', 'app')
   await cp(bundle, app, {
     recursive: true,
-    filter: path =>
-      !path.endsWith('renderer.report.html') &&
-      !path.includes(`${join(root, 'out', 'transition-qa')}`) &&
-      !path.includes(`${join(root, 'out', 'health-preview')}`),
+    filter: path => path !== join(bundle, 'bundle-meta.json'),
   })
   await writeFile(
     join(app, 'package.json'),

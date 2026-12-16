@@ -75,19 +75,19 @@ help guide when they should be updated.
 
 These are the most important dependencies to the app, and include:
 
-- `package.json`
-  - `@types/node`
-  - `electron`
-  - `electron-packager`
-  - `electron-winstaller`
-  - `typescript`
-  - `webpack` and related dependencies
-- `app/package.json`
-  - `codemirror`
-  - `dugite`
-  - `react`
-  - `react-dom`
-  - `keytar`
+ - `package.json`
+   - `@types/node`
+   - `electron`
+   - `electron-packager`
+   - `electron-winstaller`
+   - `typescript` and `@typescript/native`
+   - `@electron-forge/*`, `esbuild`, and related dependencies
+ - `app/package.json`
+   - `codemirror`
+   - `dugite`
+   - `react`
+   - `react-dom`
+   - `keytar`
 
 Anyone who wants to get involved with updating these versions should be very
 familiar with both the library and what has changed between versions, so the

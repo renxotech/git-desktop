@@ -10,7 +10,8 @@ const version = getVersion()
 const projectRoot = Path.join(__dirname, '..')
 
 export function getDistRoot() {
-  return Path.join(projectRoot, 'dist')
+  const output = process.env.DESKTOP_DIST_ROOT
+  return output ? Path.resolve(output) : Path.join(projectRoot, 'dist')
 }
 
 export function getDistPath() {
@@ -116,14 +117,15 @@ export const getChannel = () =>
   process.env.RELEASE_CHANNEL ?? process.env.NODE_ENV ?? 'development'
 
 export function getDistArchitecture(): 'arm64' | 'x64' {
-  // If a specific npm_config_arch is set, we use that one instead of the OS arch (to support cross compilation)
-  if (
-    process.env.npm_config_arch === 'arm64' ||
-    process.env.npm_config_arch === 'x64'
-  ) {
-    return process.env.npm_config_arch
+  const target = process.env.TARGET_ARCH ?? process.env.npm_config_arch
+  if (target !== undefined) {
+    if (target !== 'arm64' && target !== 'x64') {
+      throw new Error(
+        `Building Desktop for architecture '${target}' is not supported`
+      )
+    }
+    return target
   }
-
   if (process.arch === 'arm64') {
     return 'arm64'
   }

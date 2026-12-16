@@ -1,147 +1,79 @@
 import assert from 'node:assert/strict'
 import { it } from 'node:test'
-import { writeFile, readFile } from 'fs/promises'
+import { build, BuildOptions } from 'esbuild'
 import { join } from 'path'
 import { runInNewContext } from 'vm'
-import webpack from 'webpack'
-import { renderer } from '../app/webpack.common'
-import { createTempDirectory } from '../app/test/helpers/temp'
-import { getReplacements } from '../app/app-info'
-import { getAIBuildFlags } from '../app/src/lib/ai/build-flags'
+import { getBundleOptions } from './bundle'
+
+function getRendererFixtureOptions(
+  environment: NodeJS.ProcessEnv,
+  contents: string
+): BuildOptions {
+  const previous = process.env
+  try {
+    process.env = environment
+    return {
+      ...getBundleOptions()[1],
+      entryPoints: undefined,
+      stdin: { contents, resolveDir: join(__dirname, '../app') },
+      format: 'cjs',
+      minify: false,
+      sourcemap: false,
+      write: false,
+    }
+  } finally {
+    process.env = previous
+  }
+}
 
 for (const enabled of [false, true]) {
-  it(`bundles feature flags with AI ${
-    enabled ? 'enabled' : 'disabled'
-  }`, async t => {
-    const environment = {
-      ...process.env,
-      DESKTOP_ENABLE_AI: String(enabled),
-      DESKTOP_ENABLE_COPILOT: 'true',
-      DESKTOP_AI_CONFLICT_RESOLUTION: 'true',
-      DESKTOP_AI_PROVIDER_SETTINGS: 'true',
-      DESKTOP_AI_ACCOUNT_INFO: 'true',
-    }
-    const previousEnvironment = process.env
-    const definitions = (() => {
-      try {
-        process.env = environment
-        return getReplacements()
-      } finally {
-        process.env = previousEnvironment
-      }
-    })()
-    const root = await createTempDirectory(t)
-    const entry = join(root, 'entry.js')
-    const featureFlags = join(__dirname, '../app/src/lib/feature-flag.ts')
-    await writeFile(
-      entry,
-      `export { enableCopilotConflictResolution, enableAIProviderSettings, enableCopilotAccountInfo } from ${JSON.stringify(
-        featureFlags
-      )};`
-    )
-    const compiler = webpack({
-      ...renderer,
-      mode: 'production',
-      plugins: [new webpack.DefinePlugin(definitions)],
-      optimization: { minimize: false },
-      entry,
-      output: {
-        path: join(root, 'out'),
-        filename: 'bundle.js',
-        library: { type: 'commonjs2' },
+  it('bundles the requested AI feature flags when allowed by the master switch', async () => {
+    const options = getRendererFixtureOptions(
+      {
+        ...process.env,
+        DESKTOP_ENABLE_AI: String(enabled),
+        DESKTOP_ENABLE_COPILOT: 'true',
+        DESKTOP_AI_CONFLICT_RESOLUTION: 'true',
+        DESKTOP_AI_PROVIDER_SETTINGS: 'true',
+        DESKTOP_AI_ACCOUNT_INFO: 'true',
       },
-    })
-    assert.ok(compiler)
-    t.after(
-      () =>
-        new Promise<void>((resolve, reject) =>
-          compiler.close(error => (error ? reject(error) : resolve()))
-        )
+      'export { enableCopilotConflictResolution, enableAIProviderSettings, enableCopilotAccountInfo } from "./src/lib/feature-flag.ts"'
     )
-    const stats = await new Promise<webpack.Stats>((resolve, reject) =>
-      compiler.run((error, result) => {
-        if (error) {
-          reject(error)
-        } else if (result) {
-          resolve(result)
-        } else {
-          reject(new Error('No compilation result'))
-        }
-      })
-    )
-    assert.equal(stats.hasErrors(), false, stats.toString('errors-only'))
+    const { outputFiles } = await build(options)
+    assert.ok(outputFiles?.[0])
     const context: {
       module: { exports: Record<string, () => boolean> }
     } = { module: { exports: {} } }
-    runInNewContext(
-      await readFile(join(root, 'out', 'bundle.js'), 'utf8'),
-      context
-    )
-    const flags = getAIBuildFlags(environment)
+    runInNewContext(outputFiles[0].text, context)
     assert.equal(
       context.module.exports.enableCopilotConflictResolution(),
-      flags.conflictResolution
+      enabled
     )
-    assert.equal(
-      context.module.exports.enableAIProviderSettings(),
-      flags.providerSettings
-    )
-    assert.equal(
-      context.module.exports.enableCopilotAccountInfo(),
-      flags.accountInfo
-    )
+    assert.equal(context.module.exports.enableAIProviderSettings(), enabled)
+    assert.equal(context.module.exports.enableCopilotAccountInfo(), enabled)
   })
 }
 
-it('bundles a rejecting stub instead of the Copilot SDK in a default build', async t => {
-  const root = await createTempDirectory(t)
-  const entry = join(root, 'entry.js')
-  await writeFile(
-    entry,
-    `import { CopilotClient } from '@github/copilot-sdk'; export const start = () => new CopilotClient();`
+it('bundles a rejecting stub instead of the Copilot SDK in a default build', async () => {
+  const environment = { ...process.env }
+  delete environment.DESKTOP_ENABLE_AI
+  delete environment.DESKTOP_ENABLE_COPILOT
+  const options = getRendererFixtureOptions(
+    environment,
+    'import { CopilotClient } from "@github/copilot-sdk"; export const start = () => new CopilotClient()'
   )
-  const compiler = webpack({
-    ...renderer,
-    mode: 'production',
-    plugins: [],
-    optimization: { minimize: false },
-    entry,
-    output: {
-      path: join(root, 'out'),
-      filename: 'bundle.js',
-      library: { type: 'commonjs2' },
-    },
-  })
-  assert.ok(compiler)
-  t.after(
-    () =>
-      new Promise<void>((resolve, reject) =>
-        compiler.close(error => (error ? reject(error) : resolve()))
-      )
-  )
-  const stats = await new Promise<webpack.Stats>((resolve, reject) =>
-    compiler.run((error, result) => {
-      if (error) {
-        reject(error)
-      } else if (result) {
-        resolve(result)
-      } else {
-        reject(new Error('No compilation result'))
-      }
-    })
-  )
-  assert.equal(stats.hasErrors(), false, stats.toString('errors-only'))
-  const modules = stats.toJson({ all: false, modules: true }).modules ?? []
+  const { metafile, outputFiles } = await build(options)
+  assert.ok(metafile)
+  assert.ok(outputFiles?.[0])
   assert.ok(
-    !JSON.stringify(modules).includes('node_modules/@github/copilot-sdk')
+    !Object.keys(metafile.inputs).some(input =>
+      input.includes('node_modules/@github/copilot-sdk')
+    )
   )
   const context: { module: { exports: { start?: () => unknown } } } = {
     module: { exports: {} },
   }
-  runInNewContext(
-    await readFile(join(root, 'out', 'bundle.js'), 'utf8'),
-    context
-  )
+  runInNewContext(outputFiles[0].text, context)
   assert.ok(context.module.exports.start)
   assert.throws(context.module.exports.start, /disabled in this build/)
 })

@@ -24,15 +24,9 @@ successful build. A failed or interrupted repair leaves the dependency
 unverified. Toolchain/header downloads may be needed on a new machine; normal
 node-gyp header-cache options remain available.
 
-Production webpack builds reuse five separate filesystem caches under this
-checkout's `.webpack-cache/`, outside shared `node_modules` and packaged outputs.
-Webpack tracks configuration dependencies, manifests, lockfiles and TypeScript
-configuration. Resolved build replacements (including version and commit SHA),
-platform, architecture, target, channel, Node version and analysis mode also
-invalidate the cache. A new date-based build version intentionally invalidates
-the whole production cache; identical-identity rebuilds can reuse it. Cache
-files are disposable local data and are not packaged or committed. Cold/warm
-speed improvements have not yet been measured.
+Production bundles are compiled by esbuild. The Windows local build stages
+its resources under `out/local-build/` and packages them using the already
+installed Electron runtime. Forge uses its own packaging entry points.
 
 Renderer bundle analysis is off by default. Use `build.cmd -AnalyzeBundle -NoLaunch`
 (WSL: `bash script/build-local.sh --analyze-bundle --no-launch`) to generate the
@@ -42,14 +36,14 @@ analysis. Unset, null, empty, false and invalid values disable it. The build
 entry point restores the prior environment after success or failure. Report
 generation still uses the existing staging/report location and packaging filter.
 
-The local build entry point prints elapsed seconds for compile, resource
+The local build entry point prints elapsed seconds for compilation and resource
 preparation (including Sass/license checks), package copy/promotion, version
 finalization and default-output housekeeping. Failed stages print `failed`
 and preserve the existing failure result. Housekeeping remains best effort:
 its warnings can accompany a completed timing line. Explicit output builds
 skip default-output housekeeping; launch-only runs have no build timings.
 These durations exclude prerequisite checks, launch and optional tests, and
-are wall-clock stage durations rather than summed webpack compiler durations.
+are wall-clock stage durations.
 
 Local packaging runs the staged bundled Git executable with `--version` before
 promoting the package. Default-output housekeeping retains the previous

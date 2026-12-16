@@ -48,8 +48,7 @@ export function getReplacements() {
     ),
     __APP_VERSION__: s(process.env.DESKTOP_BUILD_VERSION ?? version),
     __DEV__: isDevBuild,
-    // DefinePlugin inserts this as code, including in concise arrow bodies.
-    __AI_BUILD_FLAGS__: `(${s(getAIBuildFlags(process.env))})`,
+    __AI_BUILD_FLAGS__: s(getAIBuildFlags(process.env)),
     __DEV_SECRETS__: isDevBuild || !process.env.DESKTOP_OAUTH_CLIENT_SECRET,
     __RELEASE_CHANNEL__: s(channel),
     __UPDATES_URL__: s(process.env.DESKTOP_E2E_UPDATES_URL ?? getUpdatesURL()),
@@ -63,6 +62,6 @@ export function getReplacements() {
     __SHA__: s(getSHA()),
     'process.platform': s(process.platform),
     'process.env.NODE_ENV': s(process.env.NODE_ENV || 'development'),
-    'process.env.TEST_ENV': s(process.env.TEST_ENV),
+    'process.env.TEST_ENV': optionalStringReplacement(process.env.TEST_ENV),
   }
 }

@@ -4,7 +4,7 @@
   "bundleID": "com.github.GitHubClient",
   "companyName": "Git Desktop contributors",
   "version": "1.0.0",
-  "upstreamVersion": "4.0.0",
+  "upstreamVersion": "4.0.1",
   "main": "./main.js",
   "repository": {
     "type": "git",
@@ -80,7 +80,6 @@
   "devDependencies": {
     "@testing-library/dom": "8.20.1",
     "@testing-library/react": "12.1.5",
-    "electron-devtools-installer": "^4.0.0",
-    "webpack-hot-middleware": "^2.10.0"
+    "electron-devtools-installer": "^4.0.0"
   }
 }

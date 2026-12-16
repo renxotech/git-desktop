@@ -21,13 +21,14 @@ the environment of an already-built app does not enable features.
 | `DESKTOP_AI_APP_HANDOFF` | Open a repository in the Copilot app |
 | `DESKTOP_AI_PROVIDER_SETTINGS` | Local provider/model/credential management |
 | `DESKTOP_AI_ACCOUNT_INFO` | Copilot settings, model discovery for settings, quotas and account information |
+| `DESKTOP_AI_AGENT_MERGE` | Opt in to the incoming Agent Merge preview flag |
 
 All existing inference features and app handoff also require the Copilot switch.
 Existing upstream eligibility restrictions still apply when explicitly enabled.
 The assisted workflow shares ordinary commit-generation account eligibility, so
 its legacy opt-in build also needs `DESKTOP_AI_COMMIT_MESSAGES=true`.
 
-The default webpack configuration replaces the Copilot SDK implementation with a
+The default esbuild configuration replaces the Copilot SDK implementation with a
 rejecting stub. Packaging omits the native runtime and removes a stale `copilot`
 directory from the build output when switching from an enabled build. The SDK
 remains a development dependency of the source tree for optional builds and
@@ -63,8 +64,12 @@ have its own default-off build capability under the master gate, including
 background work and backend entry points. Upstream integration review must check
 new entry points and dependencies, not merely whether existing flags survived.
 
+The upstream Copilot regression workflow is gated by the repository variables
+`DESKTOP_ENABLE_AI` and `DESKTOP_AI_REGRESSION_VERIFICATION`. Both must be
+explicitly enabled for planning to run.
+
 Regression coverage includes the default policy, credential-free rejection,
-independent provider UI, missing-provider routing, webpack SDK exclusion and
+independent provider UI, missing-provider routing, esbuild SDK exclusion and
 stale-runtime removal. AI-specific upstream tests deliberately use an enabled
 test fixture; that fixture does not define product build defaults.
 

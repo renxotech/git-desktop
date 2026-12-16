@@ -1,8 +1,7 @@
-import { execFile, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { delimiter, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { promisify } from 'node:util'
 
 const require = createRequire(import.meta.url)
 export const projectRoot = resolve(import.meta.dirname, '..')
@@ -10,7 +9,6 @@ const compiler = resolve(
   dirname(require.resolve('@typescript/native/package.json')),
   'bin/tsc'
 )
-const execFileAsync = promisify(execFile)
 
 export const projects = {
   app: 'tsconfig.json',
@@ -76,24 +74,6 @@ export function checkProject(config) {
     '--pretty',
     'false',
   ])
-}
-
-/**
- * Include unbundled source and declaration files in webpack's watch graph.
- *
- * @param {string} config
- * @returns {Promise<string[]>}
- */
-export async function listProjectFiles(config) {
-  const { stdout } = await execFileAsync(
-    process.execPath,
-    [compiler, '--project', config, '--listFilesOnly', '--pretty', 'false'],
-    { cwd: projectRoot, maxBuffer: 8 * 1024 * 1024 }
-  )
-  return stdout
-    .split(/\r?\n/)
-    .filter(file => file.length > 0)
-    .map(file => resolve(projectRoot, file))
 }
 
 /**

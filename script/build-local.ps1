@@ -11,7 +11,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent $PSScriptRoot
 $taskOldLocation = Get-Location
-$taskEnvNames = @('NODE_ENV', 'DESKTOP_SKIP_PACKAGE', 'DESKTOP_LOCAL_BUNDLE', 'DESKTOP_BUILD_VERSION', 'DESKTOP_PACKAGE_VERSION', 'DESKTOP_FILE_VERSION', 'DESKTOP_DIST_ROOT', 'DESKTOP_BUNDLE_ANALYZE')
+$taskEnvNames = @('NODE_ENV', 'DESKTOP_BUILD_VERSION', 'DESKTOP_PACKAGE_VERSION', 'DESKTOP_FILE_VERSION', 'DESKTOP_DIST_ROOT', 'DESKTOP_BUNDLE_ANALYZE')
 $taskOldEnv = @{}
 foreach ($taskName in $taskEnvNames) {
     $taskOldEnv[$taskName] = [Environment]::GetEnvironmentVariable($taskName, 'Process')
@@ -115,14 +115,10 @@ try {
         }
         $env:NODE_ENV = 'production'
         if ($AnalyzeBundle) { $env:DESKTOP_BUNDLE_ANALYZE = 'true' }
-        Invoke-DesktopBuildStage -Name 'Compile' -Action {
-            Invoke-Npm -Arguments @('exec', '--', 'cross-env', 'NODE_ENV=production', 'NODE_OPTIONS=--max_old_space_size=8192', 'node', 'script/checked-run.mjs', 'scripts', 'node_modules/webpack-cli/bin/cli.js', '--disable-interpret', '--config', 'app/webpack.production.ts')
+        Invoke-DesktopBuildStage -Name 'Compile and prepare resources' -Action {
+            & node (Join-Path $PSScriptRoot 'checked-run.mjs') all (Join-Path $PSScriptRoot 'forge.ts') prepare-local
+            if ($LASTEXITCODE -ne 0) { throw 'Build command failed while compiling or preparing resources.' }
         }
-        $env:DESKTOP_SKIP_PACKAGE = '1'
-        Invoke-DesktopBuildStage -Name 'Resource preparation' -Action {
-            Invoke-Npm -Arguments @('exec', '--', 'node', 'script/checked-run.mjs', 'scripts', 'script/build.ts')
-        }
-        $env:DESKTOP_LOCAL_BUNDLE = 'out'
         Invoke-DesktopBuildStage -Name 'Package' -Action {
             Invoke-Npm -Arguments @('run', 'package:local')
         }

@@ -2,8 +2,7 @@ import 'fake-indexeddb/auto'
 import 'global-jsdom/register'
 import { mock } from 'node:test'
 
-// These constants are defined by Webpack at build time, but since tests aren't
-// built with Webpack we need to make sure these exist at runtime.
+// These constants are defined by esbuild for Desktop bundles. Tests run unbundled.
 const packageInfo = await import('../package.json')
 
 Object.assign(globalThis, {
@@ -18,6 +17,7 @@ Object.assign(globalThis, {
     appHandoff: true,
     providerSettings: true,
     accountInfo: true,
+    agentMerge: false,
   },
   __TEST__: true,
   __DEV_SECRETS__: false,
@@ -56,6 +56,7 @@ Object.assign(globalThis, {
 mock.module('electron', {
   namedExports: {
     shell: {
+      openExternal: async () => {},
       // Consumed through `app-shell`'s `openPath`, which binds this eagerly at
       // import time, so it has to exist here for tests to be able to mock it.
       openPath: async () => '',

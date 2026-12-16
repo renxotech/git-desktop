@@ -9,6 +9,7 @@ import {
   enableCopilotAssistedCommit,
   enableCopilotConflictResolution,
   enableCopilotSdkCommitMessageGeneration,
+  enablePullRequestActions,
 } from '../../src/lib/feature-flag'
 import { makeCopilotAccount } from '../helpers/copilot-assisted-commit'
 import { AppStore } from '../../src/lib/stores/app-store'
@@ -26,6 +27,7 @@ const optIns = {
   DESKTOP_AI_APP_HANDOFF: 'true',
   DESKTOP_AI_PROVIDER_SETTINGS: 'true',
   DESKTOP_AI_ACCOUNT_INFO: 'true',
+  DESKTOP_AI_AGENT_MERGE: 'true',
 }
 
 describe('AI build policy', () => {
@@ -69,6 +71,7 @@ describe('AI build policy', () => {
       appHandoff: false,
       providerSettings: true,
       accountInfo: false,
+      agentMerge: false,
     })
   })
 
@@ -88,6 +91,7 @@ describe('AI build policy', () => {
       enableCopilotAppHandoff,
       enableCopilotAssistedCommit,
       enableCopilotConflictResolution,
+      enablePullRequestActions,
     ]) {
       assert.equal(enabled(), false)
     }

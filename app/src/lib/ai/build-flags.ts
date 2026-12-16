@@ -7,6 +7,7 @@ export interface IAIBuildFlags {
   readonly appHandoff: boolean
   readonly providerSettings: boolean
   readonly accountInfo: boolean
+  readonly agentMerge: boolean
 }
 
 /** Resolve once while building; runtime environment and account flags cannot opt in. */
@@ -27,5 +28,6 @@ export function getAIBuildFlags(
     providerSettings:
       enabled && environment.DESKTOP_AI_PROVIDER_SETTINGS === 'true',
     accountInfo: copilot && environment.DESKTOP_AI_ACCOUNT_INFO === 'true',
+    agentMerge: copilot && environment.DESKTOP_AI_AGENT_MERGE === 'true',
   }
 }

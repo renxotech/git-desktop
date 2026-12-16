@@ -3,11 +3,10 @@
 
 import * as cp from 'child_process'
 import frontMatter from 'front-matter'
-import * as os from 'os'
 import * as path from 'path'
 import { getPrintenvzPath } from 'printenvz'
 import { getProxyCommandPath } from 'process-proxy'
-import { externals } from '../app/webpack.common'
+import type { ForgeConfig } from '@electron-forge/shared-types'
 
 interface IChooseALicense {
   readonly title: string
@@ -21,13 +20,6 @@ export interface ILicense {
   readonly featured: boolean
   readonly body: string
   readonly hidden: boolean
-}
-
-type DesktopPackageArch = 'arm64' | 'x64'
-type DesktopPackagePlatform = 'darwin' | 'linux' | 'win32'
-
-interface IDesktopPackagerModule {
-  readonly packager: (options: object) => Promise<ReadonlyArray<string>>
 }
 
 interface IOSXNotarizeOptions {
@@ -46,8 +38,6 @@ import { isGitHubActions } from './build-platforms'
 import {
   getChannel,
   getDistArchitecture,
-  getDistRoot,
-  getDistPath,
   getExecutableName,
   getIconDirectory,
   isPublishable,
@@ -55,12 +45,10 @@ import {
 
 import {
   cpSync,
-  existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   rmSync,
-  unlinkSync,
   writeFileSync,
 } from 'fs'
 import { updateLicenseDump } from './licenses/update-license-dump'
@@ -68,12 +56,10 @@ import { verifyInjectedSassVariables } from './validate-sass/validate-all'
 import { join } from 'path'
 import { prepareCopilotDependency } from './copilot'
 import { getAIBuildFlags } from '../app/src/lib/ai/build-flags'
-import { getNpmCommand } from './npm'
 import { copyStaticResources } from './static-resources'
 
 const isPublishableBuild = isPublishable()
 const isDevelopmentBuild = getChannel() === 'development'
-const shouldSkipPackaging = process.env.DESKTOP_SKIP_PACKAGE === '1'
 
 const projectRoot = path.join(__dirname, '..')
 const entitlementsSuffix = isDevelopmentBuild ? '-dev' : ''
@@ -81,151 +67,87 @@ const entitlementsPath = `${projectRoot}/script/entitlements${entitlementsSuffix
 const extendInfoPath = `${projectRoot}/script/info.plist`
 const outRoot = path.join(projectRoot, 'out')
 
-console.log(`Building for ${getChannel()}…`)
-
-if (!shouldSkipPackaging) {
-  console.log('Removing old distribution…')
-  rmSync(getDistPath(), { recursive: true, force: true })
+/** Assemble Desktop's non-JavaScript runtime resources for Forge. */
+export async function prepareApplication(output = outRoot) {
+  copyDependencies(output)
+  copyEmoji(output)
+  copyStaticResources(
+    path.join(projectRoot, 'app', 'static', process.platform),
+    path.join(projectRoot, 'app', 'static', 'common'),
+    path.join(output, 'static')
+  )
+  generateLicenseMetadata(output)
+  await allowFailureInDevelopment(
+    'Error verifying the Sass variables in the rendered app.',
+    () => verifyInjectedSassVariables(output)
+  )
+  await allowFailureInDevelopment('Error updating the license dump.', () =>
+    updateLicenseDump(projectRoot, output)
+  )
 }
 
-console.log('Copying dependencies…')
-copyDependencies()
-
-console.log('Packaging emoji…')
-copyEmoji()
-
-console.log('Copying static resources…')
-copyStaticResources(
-  path.join(projectRoot, 'app', 'static', process.platform),
-  path.join(projectRoot, 'app', 'static', 'common'),
-  path.join(outRoot, 'static')
-)
-
-console.log('Parsing license metadata…')
-generateLicenseMetadata(outRoot)
-
-moveAnalysisFiles()
-
-if (isGitHubActions() && process.platform === 'darwin' && isPublishableBuild) {
-  console.log('Setting up keychain…')
-  cp.execSync(path.join(__dirname, 'setup-macos-keychain'))
-}
-
-verifyInjectedSassVariables(outRoot)
-  .catch(err => {
-    console.error(
-      'Error verifying the Sass variables in the rendered app. This is fatal for a published build.'
-    )
-
+async function allowFailureInDevelopment(
+  message: string,
+  action: () => Promise<void>
+) {
+  try {
+    await action()
+  } catch (error) {
+    console.error(`${message} This is fatal for a published build.`)
     if (!isDevelopmentBuild) {
-      process.exit(1)
+      throw error
     }
-  })
-  .then(() => {
-    console.log('Updating our licenses dump…')
-    return updateLicenseDump(projectRoot, outRoot).catch(err => {
-      console.error(
-        'Error updating the license dump. This is fatal for a published build.'
+    console.error(error)
+  }
+}
+
+/** Set up release signing only when packaging a macOS application. */
+export async function prepareSigning() {
+  if (
+    isGitHubActions() &&
+    process.platform === 'darwin' &&
+    isPublishableBuild
+  ) {
+    if (getNotarizationOptions() === undefined) {
+      throw new Error(
+        'Unable to retrieve appleApiKey, appleApiKeyId, and/or appleApiIssuer to notarize macOS build'
       )
-      console.error(err)
-
-      if (!isDevelopmentBuild) {
-        process.exit(1)
-      }
+    }
+    cp.execFileSync(path.join(__dirname, 'setup-macos-keychain'), {
+      stdio: 'inherit',
     })
-  })
-  .then(() => {
-    if (shouldSkipPackaging) {
-      console.log('Skipping packaging…')
-      return [outRoot]
-    }
-
-    console.log('Packaging…')
-    return packageApp()
-  })
-  .catch(err => {
-    console.error(err)
-    process.exit(1)
-  })
-  .then(appPaths => {
-    console.log(`Built to ${appPaths}`)
-  })
-
-async function packageApp() {
-  const packagerModuleName = '@electron/packager'
-  const { packager }: IDesktopPackagerModule = await import(packagerModuleName)
-
-  // not sure if this is needed anywhere, so I'm just going to inline it here
-  // for now and see what the future brings...
-  const toPackagePlatform = (
-    platform: NodeJS.Platform
-  ): DesktopPackagePlatform => {
-    if (platform === 'win32' || platform === 'darwin' || platform === 'linux') {
-      return platform
-    }
-    throw new Error(
-      `Unable to convert to platform for electron-packager: '${process.platform}`
-    )
   }
+}
 
-  const toPackageArch = (
-    targetArch: string | undefined
-  ): DesktopPackageArch => {
-    if (targetArch === undefined) {
-      targetArch = os.arch()
-    }
-
-    if (targetArch === 'arm64' || targetArch === 'x64') {
-      return targetArch
-    }
-
-    throw new Error(
-      `Building Desktop for architecture '${targetArch}' is not supported`
-    )
-  }
-
+/** Preserve Desktop's platform identity, resources, signing and notarization. */
+export function getPackagerConfig(): NonNullable<
+  ForgeConfig['packagerConfig']
+> {
   // get notarization deets, unless we're not going to publish this
   const osxNotarize = isPublishableBuild ? getNotarizationOptions() : undefined
 
-  if (
-    isPublishableBuild &&
-    isGitHubActions() &&
-    process.platform === 'darwin' &&
-    osxNotarize === undefined
-  ) {
-    // we can't publish a mac build without these
-    throw new Error(
-      'Unable to retrieve appleApiKey, appleApiKeyId, and/or appleApiIssuer to notarize macOS build'
-    )
-  }
-
   const iconPath = getIconDirectory()
-
-  return packager({
+  return {
     name: getExecutableName(),
-    platform: toPackagePlatform(process.platform),
-    arch: toPackageArch(process.env.TARGET_ARCH),
     asar: false, // TODO: Probably wanna enable this down the road.
-    out: getDistRoot(),
     // Packager probes for a sibling .icon file and requires macOS 26 to compile
     // it. Use a distinct basename so older build hosts use the prebuilt ICNS.
     icon: join(
       iconPath,
       process.platform === 'darwin' ? 'icon-logo-legacy.icns' : 'icon-logo'
     ),
-    // Use the generated ICNS; the upstream asset catalogs contain old branding.
-    dir: outRoot,
     overwrite: true,
     tmpdir: false,
     derefSymlinks: false,
-    prune: false, // We'll prune them ourselves below.
+    prune: false, // Runtime dependencies are bundled by esbuild.
     ignore: [
       new RegExp('/node_modules/electron($|/)'),
       new RegExp('/node_modules/@electron/packager($|/)'),
       new RegExp('/\\.git($|/)'),
       new RegExp('/node_modules/\\.bin($|/)'),
+      /^\/bundle-meta\.json$/,
     ],
-    appCopyright: `Copyright © ${new Date().getFullYear()} GitHub, Inc.`,
+    appCopyright: `Copyright © ${new Date().getFullYear()} Git Desktop contributors`,
 
     // macOS
     appBundleId: getBundleID(),
@@ -262,12 +184,12 @@ async function packageApp() {
     // Windows
     win32metadata: {
       CompanyName: getCompanyName(),
-      FileDescription: getProductName(),
-      OriginalFilename: `${getExecutableName()}.exe`,
+      FileDescription: '',
+      OriginalFilename: '',
       ProductName: getProductName(),
       InternalName: getProductName(),
     },
-  })
+  }
 }
 
 function removeAndCopy(source: string, destination: string) {
@@ -275,7 +197,7 @@ function removeAndCopy(source: string, destination: string) {
   cpSync(source, destination, { recursive: true, verbatimSymlinks: true })
 }
 
-function copyEmoji() {
+function copyEmoji(outRoot: string) {
   const emojiImages = path.join(projectRoot, 'gemoji', 'images', 'emoji')
   const emojiImagesDestination = path.join(outRoot, 'emoji')
   removeAndCopy(emojiImages, emojiImagesDestination)
@@ -289,65 +211,7 @@ function copyEmoji() {
   removeAndCopy(emojiJSON, emojiJSONDestination)
 }
 
-function moveAnalysisFiles() {
-  const rendererReport = 'renderer.report.html'
-  const analysisSource = path.join(outRoot, rendererReport)
-  if (existsSync(analysisSource)) {
-    const distRoot = getDistRoot()
-    const destination = path.join(distRoot, rendererReport)
-    mkdirSync(distRoot, { recursive: true })
-    // there's no moveSync API here, so let's do it the old fashioned way
-    //
-    // unlinkSync below ensures that the analysis file isn't bundled into
-    // the app by accident
-    cpSync(analysisSource, destination, {
-      recursive: true,
-      force: true,
-      verbatimSymlinks: true,
-    })
-    unlinkSync(analysisSource)
-  }
-}
-
-function copyDependencies() {
-  const pkg: Package = require(path.join(projectRoot, 'app', 'package.json'))
-
-  const filterExternals = (dependencies: Record<string, string>) =>
-    Object.fromEntries(
-      Object.entries(dependencies).filter(([k]) => externals.includes(k))
-    )
-
-  // The product name changes depending on whether it's a prod build or dev
-  // build, so that we can have them running side by side.
-  pkg.productName = getProductName()
-  pkg.version = process.env.DESKTOP_PACKAGE_VERSION ?? pkg.version
-  pkg.dependencies = filterExternals(pkg.dependencies)
-  pkg.devDependencies =
-    isDevelopmentBuild && pkg.devDependencies
-      ? filterExternals(pkg.devDependencies)
-      : {}
-
-  writeFileSync(path.join(outRoot, 'package.json'), JSON.stringify(pkg))
-  rmSync(path.resolve(outRoot, 'node_modules'), {
-    recursive: true,
-    force: true,
-  })
-
-  console.log('  Installing dependencies via npm…')
-  const npm = getNpmCommand([
-    'install',
-    '--package-lock=false',
-    '--install-links',
-    '--legacy-peer-deps',
-    '--cpu',
-    getDistArchitecture(),
-  ])
-  cp.execFileSync(npm.executable, npm.args, {
-    cwd: outRoot,
-    env: process.env,
-    stdio: 'inherit',
-  })
-
+function copyDependencies(outRoot: string) {
   console.log('  Copying desktop-askpass-trampoline…')
   const trampolineSource = path.resolve(
     projectRoot,
@@ -367,11 +231,6 @@ function copyDependencies() {
     { recursive: true, verbatimSymlinks: true }
   )
 
-  console.log(
-    getAIBuildFlags(process.env).copilot
-      ? '  Copying optional Copilot runtime.'
-      : '  Skipping disabled Copilot runtime.'
-  )
   prepareCopilotDependency(
     path.join(projectRoot, 'app', 'node_modules'),
     outRoot,
@@ -405,14 +264,7 @@ function copyDependencies() {
   })
 
   console.log('  Copying desktop credential helper…')
-  // Match the Git distribution actually copied above. Older dugite bundles use
-  // mingw64, while newer bundles use ucrt64.
-  const mingw =
-    getDistArchitecture() === 'x64'
-      ? existsSync(path.resolve(gitDir, 'mingw64', 'bin', 'git.exe'))
-        ? 'mingw64'
-        : 'ucrt64'
-      : 'clangarm64'
+  const mingw = getDistArchitecture() === 'x64' ? 'ucrt64' : 'clangarm64'
   const gitCoreDir =
     process.platform === 'win32'
       ? path.resolve(outRoot, 'git', mingw, 'libexec', 'git-core')
@@ -426,14 +278,6 @@ function copyDependencies() {
   const desktopCredentialHelperFile = `git-credential-desktop${
     process.platform === 'win32' ? '.exe' : ''
   }`
-
-  // Installed Git must find Desktop's helper without using the bundled
-  // distribution's GIT_EXEC_PATH or modifying the user's Git installation.
-  cpSync(
-    path.resolve(trampolineSource, desktopCredentialHelperTrampolineFile),
-    path.resolve(desktopTrampolineDir, desktopCredentialHelperFile),
-    { recursive: true, verbatimSymlinks: true }
-  )
 
   cpSync(
     path.resolve(trampolineSource, desktopCredentialHelperTrampolineFile),
@@ -454,7 +298,7 @@ function copyDependencies() {
 
   console.log('  Copying process-proxy binary')
   cpSync(
-    getProxyCommandPath(),
+    getProxyCommandPath(process.platform, getDistArchitecture()),
     path.resolve(
       outRoot,
       process.platform === 'win32' ? 'process-proxy.exe' : 'process-proxy'
@@ -516,7 +360,7 @@ function generateLicenseMetadata(outRoot: string) {
   )
 
   const licenseText = readFileSync(chooseALicenseLicense, 'utf8')
-  const licenseWithHeader = `Git Desktop uses licensing information provided by choosealicense.com.
+  const licenseWithHeader = `GitHub Desktop uses licensing information provided by choosealicense.com.
 
 The bundle in available-licenses.json has been generated from a source list provided at https://github.com/github/choosealicense.com, which is made available under the below license:
 
