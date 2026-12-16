@@ -724,7 +724,15 @@ async function removeCheckedWorktreeAndBranchCore(
           throw new Error('.safe_to_remove changed before checkout deletion.')
         }
         changed = true
-        await removeCleanupFiles(fresh.path, fresh.files, fresh.metadataPaths)
+        await removeCleanupFiles(fresh.path, fresh.files, fresh.metadataPaths, [
+          ...fresh.ignoredPaths,
+          ...fresh.disposablePaths,
+          ...fresh.submodules.flatMap(module =>
+            (module.ignoredPaths ?? []).map(path =>
+              Path.join(module.path, path)
+            )
+          ),
+        ])
         if (await cleanupPathExists(fresh.path)) {
           throw new Error(
             'The removed worktree path was recreated before unregistering it.'
