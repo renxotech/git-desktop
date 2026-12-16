@@ -157,6 +157,8 @@ export function getBundleOptions(): ReadonlyArray<BuildOptions> {
         ...common,
         entryPoints: { [name]: entry },
         platform: 'node',
+        // Electron supplies original-fs at runtime to bypass its ASAR handling.
+        external: ['electron', 'original-fs'],
         format: name === 'renderer' || name === 'crash' ? 'iife' : 'cjs',
         mainFields: ['module', 'main'],
         define: { ...define, __PROCESS_KIND__: JSON.stringify(kind) },

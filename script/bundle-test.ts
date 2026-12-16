@@ -9,6 +9,52 @@ import { getBundleOptions, writeHTML } from './bundle'
 import { IHighlightRequest } from '../app/src/lib/highlighter/types'
 import { createTempDirectory } from '../app/test/helpers/temp'
 
+it('loads the worktree cleanup filesystem from the bundle runtime', async () => {
+  const renderer = getBundleOptions()[1]
+  const result = await build({
+    ...renderer,
+    entryPoints: undefined,
+    stdin: {
+      contents: `
+        import { cleanupFs } from './app/src/lib/git/worktree-cleanup-files'
+        globalThis.cleanupFs = cleanupFs
+      `,
+      resolveDir: renderer.absWorkingDir,
+    },
+    sourcemap: false,
+    write: false,
+  })
+  const [output] = result.outputFiles
+  const electronFs = { runtime: 'original-fs' }
+  const nodeFs = { runtime: 'fs' }
+  const originalFsRequests: string[] = []
+  const requireModule = (name: string) => {
+    if (name === 'original-fs') {
+      originalFsRequests.push(name)
+      return { promises: electronFs }
+    }
+    return name === 'fs' ? { promises: nodeFs } : require(name)
+  }
+
+  const nodeContext = {
+    process: { versions: {} },
+    require: requireModule,
+    cleanupFs: undefined,
+  }
+  runInNewContext(output.text, nodeContext)
+  assert.equal(nodeContext.cleanupFs, nodeFs)
+  assert.deepEqual(originalFsRequests, [])
+
+  const electronContext = {
+    process: { versions: { electron: '44' } },
+    require: requireModule,
+    cleanupFs: undefined,
+  }
+  runInNewContext(output.text, electronContext)
+  assert.equal(electronContext.cleanupFs, electronFs)
+  assert.deepEqual(originalFsRequests, ['original-fs'])
+})
+
 it(
   'rebuilds styles when an imported Sass file changes',
   { timeout: 30000 },
