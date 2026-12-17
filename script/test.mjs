@@ -1,23 +1,35 @@
 import { spawn } from 'child_process'
 import { join, resolve, sep } from 'path'
-import { readFile } from 'fs/promises'
+import { readFile, stat } from 'fs/promises'
 import { parseEnv } from 'util'
 import { findTestFilesIn } from './find-test-files.mjs'
 import { checkScope } from './type-check.mjs'
+import { extractShardArg, selectShardFiles } from './test-shard.mjs'
 
 /** @param {string} r */
 function reporter(r) {
   return ['--test-reporter', r, '--test-reporter-destination', 'stdout']
 }
 
-const fileArgs = process.argv.slice(2).filter(a => !a.startsWith('--'))
-const switchArgs = process.argv.slice(2).filter(a => a.startsWith('--'))
+const rawArgs = process.argv.slice(2)
+const { shard, remaining } = extractShardArg(rawArgs)
+const fileArgs = remaining.filter(a => !a.startsWith('--'))
+const switchArgs = remaining.filter(a => a.startsWith('--'))
 
 const projectRoot = join(import.meta.dirname, '..')
-const files =
+const discovered =
   fileArgs.length > 0
     ? await findTestFilesIn(fileArgs)
     : await findTestFilesIn([join(projectRoot, 'app', 'test', 'unit')])
+const entries = await Promise.all(
+  discovered.map(async path => ({ path, size: (await stat(path)).size }))
+)
+const files = selectShardFiles(entries, shard)
+
+if (shard !== null && files.length === 0) {
+  console.log(`No test files in shard ${shard.index}/${shard.total}.`)
+  process.exit(0)
+}
 
 if (files.length === 0) {
   throw new Error('No test files found')

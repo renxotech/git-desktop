@@ -14,6 +14,30 @@ export function getNpmCommand(
   return { executable: process.execPath, args: [npmCliPath, ...args] }
 }
 
+export interface IPostInstallOptions {
+  readonly installElectron: boolean
+  readonly updateSubmodules: boolean
+  readonly installPlaywrightFfmpeg: boolean
+}
+
+/** Read an environment flag that defaults to false unless explicitly enabled. */
+export function isExplicitlyEnabled(value: string | undefined): boolean {
+  return value?.trim().toLowerCase() === 'true'
+}
+
+/** Determine which optional post-install steps should run for the environment. */
+export function getPostInstallOptions(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): IPostInstallOptions {
+  return {
+    installElectron: !isExplicitlyEnabled(env.DESKTOP_SKIP_ELECTRON_INSTALL),
+    updateSubmodules: !isExplicitlyEnabled(env.DESKTOP_SKIP_SUBMODULE_UPDATE),
+    installPlaywrightFfmpeg: !isExplicitlyEnabled(
+      env.DESKTOP_SKIP_PLAYWRIGHT_INSTALL
+    ),
+  }
+}
+
 /** Preserve frozen installs and rebuild local packages for the target CPU. */
 export function getAppInstallCommands(
   npmCommand: string | undefined = process.env.npm_command,

@@ -17,6 +17,7 @@ import {
   getIconDirectory,
 } from './dist-info'
 import { isGitHubActions } from './build-platforms'
+import { isExplicitlyEnabled } from './npm'
 import { existsSync, writeFileSync } from 'fs'
 import { computeBundleHashSync } from '../app/src/lib/compute-bundle-hash'
 import { copyFile, readFile, writeFile } from 'fs/promises'
@@ -73,7 +74,7 @@ export function getWindowsInstallerOptions(): Omit<
     title: productName,
     setupExe: getWindowsStandaloneName(),
     setupMsi: getWindowsInstallerName(),
-    noMsi: false,
+    noMsi: isExplicitlyEnabled(process.env.DESKTOP_SKIP_MSI),
   }
 
   if (shouldMakeDelta()) {

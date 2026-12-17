@@ -289,6 +289,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           arch: ${{ matrix.arch }}
           install-ffmpeg: 'true'
+          update-submodules: 'true'
 
       - name: Install Copilot CLI
         shell: bash
