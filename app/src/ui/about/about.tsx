@@ -287,11 +287,13 @@ export class About extends React.Component<IAboutProps> {
                 License and Open Source Notices
               </LinkButton>
             </p>
-            <p className="terms-and-license">
-              <LinkButton uri="https://gh.io/copilot-for-desktop-transparency">
-                Responsible use of Copilot in Git Desktop
-              </LinkButton>
-            </p>
+            {__AI_BUILD_FLAGS__.copilot && (
+              <p className="terms-and-license">
+                <LinkButton uri="https://gh.io/copilot-for-desktop-transparency">
+                  Responsible use of Copilot in Git Desktop
+                </LinkButton>
+              </p>
+            )}
           </div>
         </DialogContent>
         <DefaultDialogFooter />

@@ -182,6 +182,7 @@ export class UserAutocompletionProvider
     }
 
     if (
+      __AI_BUILD_FLAGS__.copilot &&
       login.toLowerCase() === 'copilot' &&
       isDotCom(this.repository.endpoint)
     ) {

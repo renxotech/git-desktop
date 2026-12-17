@@ -12,6 +12,7 @@ import { Button } from '../lib/button'
 import { InputError } from '../lib/input-description/input-error'
 import { showOpenDialog } from '../main-process-proxy'
 import { copilotAppMarketingUrl } from '../../lib/copilot-app'
+import { enableCopilotAppHandoff } from '../../lib/feature-flag'
 
 import { AdditionalShell } from '../../lib/shells/configured-shell'
 import { AdditionalShells } from './additional-shells'
@@ -215,7 +216,7 @@ export class Integrations extends React.Component<
 
     return (
       <Select
-        aria-label="External editor"
+        label="External editor"
         value={
           useCustomEditor
             ? CustomIntegrationValue
@@ -315,7 +316,7 @@ export class Integrations extends React.Component<
 
     return (
       <Select
-        aria-label="Shell"
+        label="Shell"
         value={useCustomShell ? CustomIntegrationValue : selectedShell}
         onChange={this.onSelectedShellChanged}
       >
@@ -495,7 +496,7 @@ export class Integrations extends React.Component<
           shells={this.props.additionalShells}
           onChange={this.props.onAdditionalShellsChanged}
         />
-        {this.renderCopilotApp()}
+        {enableCopilotAppHandoff() && this.renderCopilotApp()}
       </DialogContent>
     )
   }

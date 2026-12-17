@@ -9829,6 +9829,9 @@ export class AppStore extends TypedBaseStore<IAppState> {
 
   /** This shouldn't be called directly. See `Dispatcher`. */
   public async _setCopilotAppPath(path: string | null): Promise<void> {
+    if (!enableCopilotAppHandoff()) {
+      return
+    }
     if (path === null) {
       localStorage.removeItem(copilotAppPathKey)
     } else {

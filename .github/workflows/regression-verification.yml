@@ -68,8 +68,8 @@ jobs:
   plan:
     name: Plan Verification
     if:
-      ${{ vars.DESKTOP_ENABLE_AI == 'true' &&
-      vars.DESKTOP_AI_REGRESSION_VERIFICATION == 'true' }}
+      ${{ vars.DESKTOP_ENABLE_AI == 'true' && vars.DESKTOP_ENABLE_COPILOT ==
+      'true' && vars.DESKTOP_AI_REGRESSION_VERIFICATION == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     outputs:

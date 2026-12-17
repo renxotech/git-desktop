@@ -73,11 +73,23 @@ describe('AI build policy', () => {
       accountInfo: false,
       agentMerge: false,
     })
+    for (const value of [undefined, '', 'false', '1', 'TRUE']) {
+      assert.deepEqual(
+        getAIBuildFlags({ ...optIns, DESKTOP_ENABLE_COPILOT: value }),
+        flags
+      )
+    }
   })
 
   it('blocks entry points despite an eligible account and runtime preview settings', async t => {
     const old = __AI_BUILD_FLAGS__
-    Object.assign(globalThis, { __AI_BUILD_FLAGS__: getAIBuildFlags({}) })
+    Object.assign(globalThis, {
+      __AI_BUILD_FLAGS__: getAIBuildFlags({
+        ...optIns,
+        DESKTOP_ENABLE_COPILOT: 'false',
+        DESKTOP_AI_PROVIDER_SETTINGS: 'false',
+      }),
+    })
     t.after(() => Object.assign(globalThis, { __AI_BUILD_FLAGS__: old }))
     const account = Object.assign(makeCopilotAccount(), {
       features: ['desktop_copilot_assisted_commits'],
@@ -96,7 +108,9 @@ describe('AI build policy', () => {
       assert.equal(enabled(), false)
     }
     const accounts = createTestAccountsStore()
+    t.mock.method(accounts, 'getAll', async () => [account])
     const credentials = t.mock.method(accounts, 'createTokenGetter')
+    const fetch = t.mock.method(globalThis, 'fetch')
     const store = new CopilotStore(accounts)
     await assert.rejects(
       store.generateCommitMessage(account, 'diff', '/unused'),
@@ -121,10 +135,15 @@ describe('AI build policy', () => {
       API.fromAccount(account).getDiffChangesCommitMessage('diff'),
       /disabled/
     )
+    assert.equal(
+      await API.fromAccount(account).fetchUserCopilotInfo(),
+      undefined
+    )
     assert.equal(await store.isAssistedCommitRuntimeAvailable(), false)
     assert.equal(await store.listModels(account), null)
     assert.equal(await store.getQuotaSnapshots(account), null)
     assert.equal(credentials.mock.callCount(), 0)
+    assert.equal(fetch.mock.callCount(), 0)
   })
 
   it('keeps unavailable custom selections and fails before choosing another provider', () => {

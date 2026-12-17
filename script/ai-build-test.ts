@@ -54,26 +54,35 @@ for (const enabled of [false, true]) {
   })
 }
 
-it('bundles a rejecting stub instead of the Copilot SDK in a default build', async () => {
-  const environment = { ...process.env }
-  delete environment.DESKTOP_ENABLE_AI
-  delete environment.DESKTOP_ENABLE_COPILOT
-  const options = getRendererFixtureOptions(
-    environment,
-    'import { CopilotClient } from "@github/copilot-sdk"; export const start = () => new CopilotClient()'
-  )
-  const { metafile, outputFiles } = await build(options)
-  assert.ok(metafile)
-  assert.ok(outputFiles?.[0])
-  assert.ok(
-    !Object.keys(metafile.inputs).some(input =>
-      input.includes('node_modules/@github/copilot-sdk')
+for (const aiEnabled of [false, true]) {
+  it(`bundles a rejecting stub with Copilot off and AI ${
+    aiEnabled ? 'on' : 'off'
+  }`, async () => {
+    const environment = { ...process.env }
+    delete environment.DESKTOP_ENABLE_AI
+    delete environment.DESKTOP_ENABLE_COPILOT
+    if (aiEnabled) {
+      environment.DESKTOP_ENABLE_AI = 'true'
+      environment.DESKTOP_ENABLE_COPILOT = 'false'
+      environment.DESKTOP_AI_PROVIDER_SETTINGS = 'true'
+    }
+    const options = getRendererFixtureOptions(
+      environment,
+      'import { CopilotClient } from "@github/copilot-sdk"; export const start = () => new CopilotClient()'
     )
-  )
-  const context: { module: { exports: { start?: () => unknown } } } = {
-    module: { exports: {} },
-  }
-  runInNewContext(outputFiles[0].text, context)
-  assert.ok(context.module.exports.start)
-  assert.throws(context.module.exports.start, /disabled in this build/)
-})
+    const { metafile, outputFiles } = await build(options)
+    assert.ok(metafile)
+    assert.ok(outputFiles?.[0])
+    assert.ok(
+      !Object.keys(metafile.inputs).some(input =>
+        input.includes('node_modules/@github/copilot-sdk')
+      )
+    )
+    const context: { module: { exports: { start?: () => unknown } } } = {
+      module: { exports: {} },
+    }
+    runInNewContext(outputFiles[0].text, context)
+    assert.ok(context.module.exports.start)
+    assert.throws(context.module.exports.start, /disabled in this build/)
+  })
+}

@@ -14,7 +14,7 @@ the environment of an already-built app does not enable features.
 | Environment variable | Purpose |
 | --- | --- |
 | `DESKTOP_ENABLE_AI` | Master prerequisite for every AI capability |
-| `DESKTOP_ENABLE_COPILOT` | Explicit optional Copilot SDK/runtime integration |
+| `DESKTOP_ENABLE_COPILOT` | Master switch for all GitHub Copilot capabilities and SDK/runtime integration |
 | `DESKTOP_AI_COMMIT_MESSAGES` | Generate commit messages |
 | `DESKTOP_AI_ASSISTED_COMMITS` | Split selected changes into AI-assisted commits |
 | `DESKTOP_AI_CONFLICT_RESOLUTION` | Generate conflict resolutions |
@@ -24,6 +24,10 @@ the environment of an already-built app does not enable features.
 | `DESKTOP_AI_AGENT_MERGE` | Opt in to the incoming Agent Merge preview flag |
 
 All existing inference features and app handoff also require the Copilot switch.
+With the Copilot switch off, GitHub sign-in skips Copilot license/endpoint
+discovery, Copilot model discovery is blocked, and the Copilot integration
+settings and synthetic Copilot mention suggestions are hidden. Ordinary GitHub
+hosting and independent provider settings remain separate.
 Existing upstream eligibility restrictions still apply when explicitly enabled.
 The assisted workflow shares ordinary commit-generation account eligibility, so
 its legacy opt-in build also needs `DESKTOP_AI_COMMIT_MESSAGES=true`.
@@ -64,9 +68,9 @@ have its own default-off build capability under the master gate, including
 background work and backend entry points. Upstream integration review must check
 new entry points and dependencies, not merely whether existing flags survived.
 
-The upstream Copilot regression workflow is gated by the repository variables
-`DESKTOP_ENABLE_AI` and `DESKTOP_AI_REGRESSION_VERIFICATION`. Both must be
-explicitly enabled for planning to run.
+The upstream Copilot regression and setup workflows require repository variables
+`DESKTOP_ENABLE_AI` and `DESKTOP_ENABLE_COPILOT`, plus their respective
+`DESKTOP_AI_REGRESSION_VERIFICATION` or `DESKTOP_AI_COPILOT_SETUP` opt-in.
 
 Regression coverage includes the default policy, credential-free rejection,
 independent provider UI, missing-provider routing, esbuild SDK exclusion and

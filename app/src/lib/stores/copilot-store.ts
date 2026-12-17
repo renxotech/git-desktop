@@ -663,14 +663,13 @@ export class CopilotStore extends BaseStore {
   private async createClient(
     account: Account,
     repositoryPath?: string,
-    credentials: ICopilotCredentialContext = this.createCredentialContext(
-      account
-    ),
+    credentials?: ICopilotCredentialContext,
     options: Pick<CopilotClientOptions, 'logLevel' | 'env'> = {}
   ): Promise<CopilotClient> {
     if (!__AI_BUILD_FLAGS__.copilot) {
       throw new Error('Copilot is disabled in this build')
     }
+    credentials ??= this.createCredentialContext(account)
     const runtimePath = getCopilotRuntimePath(join(__dirname, 'copilot'))
     if (!(await pathExists(runtimePath))) {
       throw new Error(
@@ -1418,7 +1417,11 @@ export class CopilotStore extends BaseStore {
     account: Account
   ): Promise<ReadonlyArray<Model> | null> {
     const key = getCopilotModelCacheKey(account)
-    if (!this.signedInAccountKeys.has(key)) {
+    if (
+      !__AI_BUILD_FLAGS__.copilot ||
+      !(__AI_BUILD_FLAGS__.accountInfo || __AI_BUILD_FLAGS__.commitMessages) ||
+      !this.signedInAccountKeys.has(key)
+    ) {
       return null
     }
 

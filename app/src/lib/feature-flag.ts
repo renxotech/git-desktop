@@ -124,7 +124,7 @@ export const enableCopilotSdkCommitMessageGeneration = (account: Account) => {
   // Enabled for all users in beta and development channels, and for users with
   // the feature flag enabled in production.
   return (
-    __AI_BUILD_FLAGS__.copilot &&
+    __AI_BUILD_FLAGS__.commitMessages &&
     (enableBetaFeatures() ||
       (account.features ?? []).includes(
         'desktop_enable_copilot_sdk_commit_message_generation'

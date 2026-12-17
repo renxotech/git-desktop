@@ -132,6 +132,7 @@ export class GitHubUserStore extends BaseStore {
     )
 
     if (
+      __AI_BUILD_FLAGS__.copilot &&
       isDotCom(repository.endpoint) &&
       !mentionables.some(x => x.login === 'Copilot')
     ) {

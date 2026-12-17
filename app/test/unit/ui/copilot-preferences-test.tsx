@@ -1533,11 +1533,7 @@ describe('CopilotPreferences', () => {
       })
     }
 
-    for (const selection of [
-      undefined,
-      'deleted-model',
-      'byok:missing-provider:missing-model',
-    ]) {
+    for (const selection of [undefined, 'deleted-model']) {
       it(`uses the normal default for ${
         selection ?? 'an absent selection'
       }, not the ordinary preference`, () => {
@@ -1557,6 +1553,22 @@ describe('CopilotPreferences', () => {
         assert.strictEqual(button.textContent, 'Auto (default)')
       })
     }
+
+    it('keeps a missing assisted-commit provider unavailable instead of selecting Copilot', () => {
+      const view = render(
+        <CopilotPreferences
+          {...defaults()}
+          selectedCopilotModelsByAccount={selectionsForDefaultAccount({
+            'commit-message-generation': 'claude-sonnet',
+            'assisted-commit': 'byok:missing-provider:missing-model',
+          })}
+        />
+      )
+      const button = getModelPickerButtons(view.container)[1]
+      assert.ok(button)
+      assert.strictEqual(button.textContent, '')
+      assert.ok(screen.getByText(/selected provider or model is unavailable/i))
+    })
 
     it('shows the assisted picker for a production account in the rollout', t => {
       const previousChannel = __RELEASE_CHANNEL__

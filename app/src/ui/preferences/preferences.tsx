@@ -52,6 +52,7 @@ import { AIProvidersPreferences } from './ai-providers'
 import {
   enableAIProviderSettings,
   enableCopilotAccountInfo,
+  enableCopilotAppHandoff,
 } from '../../lib/feature-flag'
 import type {
   CopilotFeature,
@@ -1255,7 +1256,8 @@ export class Preferences extends React.Component<
     }
     const copilotAppPath = this.state.copilotAppPath.trim()
     const initialCopilotAppPath = this.props.copilotAppPath?.trim() ?? ''
-    const copilotAppPathChanged = copilotAppPath !== initialCopilotAppPath
+    const copilotAppPathChanged =
+      enableCopilotAppHandoff() && copilotAppPath !== initialCopilotAppPath
 
     if (
       copilotAppPathChanged &&

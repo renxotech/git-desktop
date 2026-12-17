@@ -131,7 +131,12 @@ describe('editor and shell configuration', () => {
     assert.equal(screen.queryByLabelText('Opens'), null)
   })
 
-  it('exposes common editor/shell choices and the default editor target control in settings', () => {
+  it('exposes common editor/shell choices without disabled Copilot integration', t => {
+    const original = __AI_BUILD_FLAGS__
+    Object.assign(globalThis, {
+      __AI_BUILD_FLAGS__: { ...original, copilot: false, appHandoff: false },
+    })
+    t.after(() => Object.assign(globalThis, { __AI_BUILD_FLAGS__: original }))
     const targets: string[] = []
     const noop = () => {}
     render(
@@ -160,6 +165,7 @@ describe('editor and shell configuration', () => {
         onCopilotAppPathChanged={noop}
       />
     )
+    assert.equal(screen.queryByText('GitHub Copilot'), null)
     const editor = screen.getByLabelText('External editor') as HTMLSelectElement
     assert.ok(Array.from(editor.options).some(o => o.value === 'Notepad++'))
     const shell = screen.getByLabelText('Shell') as HTMLSelectElement

@@ -12,8 +12,8 @@ on:
 jobs:
   copilot-setup-steps:
     if:
-      ${{ vars.DESKTOP_ENABLE_AI == 'true' && vars.DESKTOP_AI_COPILOT_SETUP ==
-      'true' }}
+      ${{ vars.DESKTOP_ENABLE_AI == 'true' && vars.DESKTOP_ENABLE_COPILOT ==
+      'true' && vars.DESKTOP_AI_COPILOT_SETUP == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

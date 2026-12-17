@@ -2210,8 +2210,17 @@ export class API {
    * @returns Copilot license and API endpoint.
    */
   public async fetchUserCopilotInfo(): Promise<UserCopilotInfo | undefined> {
-    // Copilot is not available on GHES
-    if (isGHES(this.endpoint)) {
+    // Only fetch eligibility when an explicitly enabled capability needs it.
+    if (
+      !__AI_BUILD_FLAGS__.copilot ||
+      !(
+        __AI_BUILD_FLAGS__.accountInfo ||
+        __AI_BUILD_FLAGS__.commitMessages ||
+        __AI_BUILD_FLAGS__.assistedCommits ||
+        __AI_BUILD_FLAGS__.conflictResolution
+      ) ||
+      isGHES(this.endpoint)
+    ) {
       return undefined
     }
 
