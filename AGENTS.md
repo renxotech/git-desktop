@@ -13,6 +13,18 @@ default-off capability under the master AI gate, including UI, dispatch,
 background requests, credentials and packaged runtime dependencies. Review
 upstream merges for new AI entry points and add disabled-build regression tests.
 
+All GitHub Copilot features must additionally be gated by the separate
+`DESKTOP_ENABLE_COPILOT` master build switch, disabled by default in every
+channel. Only the exact build-time value `true`, together with the master AI
+switch and any required feature-specific opt-in, may enable Copilot. This
+includes commit generation, assisted commits, conflict resolution, app handoff,
+Agent Merge, account/licence/quota and model discovery, Copilot-specific UI,
+synthetic bot suggestions, credentials, background requests, SDK/runtime
+packaging, and Copilot setup/regression workflows. Apply this rule to all new
+upstream Copilot integrations and test that explicit per-feature opt-ins cannot
+bypass the Copilot master gate. Independent provider settings and ordinary Git
+and GitHub operations must remain usable without Copilot.
+
 Provider/model configuration must remain independent of GitHub sign-in and the
 Copilot SDK. Never silently replace a selected provider with Copilot or another
 provider. Keep optional inference adapters explicit; configuring a provider does
