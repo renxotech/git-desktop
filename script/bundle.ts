@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'fs/promises'
 import { dirname, join, resolve } from 'path'
 import { fileURLToPath } from 'url'
 import { getReplacements } from '../app/app-info'
+import { getProductName } from '../app/package-info'
 import { getDistArchitecture, getDistRoot } from './dist-info'
 import { getAIBuildFlags } from '../app/src/lib/ai/build-flags'
 
@@ -249,6 +250,10 @@ function getStylesheetReloadScript(entry: string) {
 
 export async function writeHTML(output: string, watch = false) {
   const template = await readFile(join(root, 'app/static/index.html'), 'utf8')
+  const title = getProductName()
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
   await Promise.all(
     [
       ['index.html', 'renderer'],
@@ -259,7 +264,7 @@ export async function writeHTML(output: string, watch = false) {
         template
           .replace(
             '</head>',
-            `<link rel="stylesheet" href="${entry}.css" data-desktop-stylesheet /></head>`
+            `<title>${title}</title><link rel="stylesheet" href="${entry}.css" data-desktop-stylesheet /></head>`
           )
           .replace(
             '</body>',

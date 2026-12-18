@@ -6,6 +6,7 @@ import { join } from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
 import { runInNewContext } from 'vm'
 import { getBundleOptions, writeHTML } from './bundle'
+import { getProductName } from '../app/package-info'
 import { IHighlightRequest } from '../app/src/lib/highlighter/types'
 import { createTempDirectory } from '../app/test/helpers/temp'
 
@@ -106,6 +107,20 @@ it(
     )
   }
 )
+
+it('sets the product title in the main and crash pages', async t => {
+  const root = await createTempDirectory(t)
+  const parser = new DOMParser()
+  await writeHTML(root)
+
+  for (const page of ['index.html', 'crash.html']) {
+    const html = await readFile(join(root, page), 'utf8')
+    assert.equal(
+      parser.parseFromString(html, 'text/html').title,
+      getProductName()
+    )
+  }
+})
 
 it('reloads stylesheets in watched development HTML only', async t => {
   const root = await createTempDirectory(t)
