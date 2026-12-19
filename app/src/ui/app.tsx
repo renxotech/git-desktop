@@ -214,9 +214,14 @@ import { UnsupportedOSBannerDismissedAtKey } from './banners/os-version-no-longe
 import { offsetFromNow } from '../lib/offset-from'
 import { getNumber, getStringArray, setStringArray } from '../lib/local-storage'
 import {
-  normalizeFolderGroups,
   folderGroupKey,
+  normalizeFolderGroups,
 } from './repositories-list/folder-groups'
+import {
+  rememberSelectedExpandedFolderGroup,
+  restoreExpandedFolderGroups,
+  retainExpandedFolderGroups,
+} from './repositories-list/folder-group-expansion'
 import { showOpenDialog } from './main-process-proxy'
 import { IconPreviewDialog } from './octicons/icon-preview-dialog'
 import { isCertificateErrorSuppressedFor } from '../lib/suppress-certificate-error'
@@ -302,6 +307,8 @@ export class App extends React.Component<IAppProps, IAppState> {
   private folderGroups = normalizeFolderGroups(
     getStringArray('repository-folder-groups')
   )
+  // Keep explicit expansion across dropdown mounts, but not across launches.
+  private expandedFolderGroups: ReadonlySet<string> = new Set()
 
   private loading = true
 
@@ -342,6 +349,13 @@ export class App extends React.Component<IAppProps, IAppState> {
     super(props)
 
     props.dispatcher.loadInitialState().then(() => {
+      const selected = props.appStore.getState().selectedState?.repository
+      const repository = selected instanceof Repository ? selected : null
+      this.expandedFolderGroups = restoreExpandedFolderGroups(
+        this.folderGroups,
+        repository
+      )
+      this.rememberFolderGroupExpansion(repository)
       this.loading = false
       this.forceUpdate()
 
@@ -360,6 +374,12 @@ export class App extends React.Component<IAppProps, IAppState> {
 
     this.state = props.appStore.getState()
     props.appStore.onDidUpdate(state => {
+      const selected = state.selectedState?.repository
+      if (!this.loading && selected !== this.state.selectedState?.repository) {
+        this.rememberFolderGroupExpansion(
+          selected instanceof Repository ? selected : null
+        )
+      }
       this.setState(state)
     })
 
@@ -418,6 +438,10 @@ export class App extends React.Component<IAppProps, IAppState> {
 
   public componentWillUnmount() {
     window.clearInterval(this.updateIntervalHandle)
+    window.removeEventListener(
+      'beforeunload',
+      this.rememberCurrentFolderGroupExpansion
+    )
 
     if (__DARWIN__) {
       window.removeEventListener('keydown', this.onMacOSWindowKeyDown)
@@ -894,16 +918,42 @@ export class App extends React.Component<IAppProps, IAppState> {
   private onFolderGroupsChanged = (folders: ReadonlyArray<string>) => {
     this.folderGroups = normalizeFolderGroups(folders)
     setStringArray('repository-folder-groups', this.folderGroups)
-    const validKeys = new Set(
-      this.folderGroups.map(folder => '1:folder:' + folderGroupKey(folder))
+    this.expandedFolderGroups = retainExpandedFolderGroups(
+      this.folderGroups,
+      this.expandedFolderGroups
     )
-    setStringArray(
-      'collapsed-repository-folder-groups',
-      getStringArray('collapsed-repository-folder-groups').filter(key =>
-        validKeys.has(key)
-      )
-    )
+    this.rememberCurrentFolderGroupExpansion()
     this.forceUpdate()
+  }
+
+  private onFolderGroupToggle = (folder: string) => {
+    const key = folderGroupKey(folder)
+    const expanded = new Set(this.expandedFolderGroups)
+    if (expanded.has(key)) {
+      expanded.delete(key)
+    } else {
+      expanded.add(key)
+    }
+    this.expandedFolderGroups = expanded
+    this.rememberCurrentFolderGroupExpansion()
+    this.forceUpdate()
+  }
+
+  private rememberFolderGroupExpansion(selected: Repository | null) {
+    rememberSelectedExpandedFolderGroup(
+      this.folderGroups,
+      selected,
+      this.expandedFolderGroups
+    )
+  }
+
+  private rememberCurrentFolderGroupExpansion = () => {
+    if (!this.loading) {
+      const selected = this.props.appStore.getState().selectedState?.repository
+      this.rememberFolderGroupExpansion(
+        selected instanceof Repository ? selected : null
+      )
+    }
   }
 
   private onAddFolderGroup = async () => {
@@ -1168,6 +1218,10 @@ export class App extends React.Component<IAppProps, IAppState> {
   }
 
   public componentDidMount() {
+    window.addEventListener(
+      'beforeunload',
+      this.rememberCurrentFolderGroupExpansion
+    )
     document.ondragover = e => {
       if (e.dataTransfer != null) {
         if (this.isShowingModal) {
@@ -3645,6 +3699,8 @@ export class App extends React.Component<IAppProps, IAppState> {
     return (
       <RepositoriesList
         folderGroups={this.folderGroups}
+        expandedFolderGroups={this.expandedFolderGroups}
+        onFolderGroupToggle={this.onFolderGroupToggle}
         onAddFolderGroup={this.onAddFolderGroup}
         onFolderGroupsChanged={this.onFolderGroupsChanged}
         getFolderActions={this.getFolderActions}
@@ -4541,6 +4597,7 @@ export class App extends React.Component<IAppProps, IAppState> {
 
   private onSelectionChanged = (repository: Repository | CloningRepository) => {
     this.props.dispatcher.selectRepository(repository)
+    this.rememberCurrentFolderGroupExpansion()
     this.props.dispatcher.closeFoldout(FoldoutType.Repository)
   }
 

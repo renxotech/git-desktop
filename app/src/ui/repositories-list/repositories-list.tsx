@@ -27,14 +27,14 @@ import { generateRepositoryListContextMenu } from '../repositories-list/reposito
 import { SectionFilterList } from '../lib/section-filter-list'
 import { assertNever } from '../../lib/fatal-error'
 import { IAheadBehind } from '../../models/branch'
-import { getStringArray, setStringArray } from '../../lib/local-storage'
-
-const CollapsedFolderGroupsKey = 'collapsed-repository-folder-groups'
+import { folderGroupKey } from './folder-groups'
 
 const BlankSlateImage = encodePathAsUrl(__dirname, 'static/empty-no-repo.svg')
 
 interface IRepositoriesListProps {
   readonly folderGroups: ReadonlyArray<string>
+  readonly expandedFolderGroups: ReadonlySet<string>
+  readonly onFolderGroupToggle: (folder: string) => void
   readonly onAddFolderGroup: () => Promise<void>
   readonly onFolderGroupsChanged: (folders: ReadonlyArray<string>) => void
   readonly getFolderActions?: (
@@ -100,7 +100,6 @@ interface IRepositoriesListProps {
 }
 
 interface IRepositoriesListState {
-  readonly collapsedFolderGroups: ReadonlySet<string>
   readonly newRepositoryMenuExpanded: boolean
   readonly selectedItem: IRepositoryListItem | null
 }
@@ -174,24 +173,8 @@ export class RepositoriesList extends React.Component<
     super(props)
 
     this.state = {
-      collapsedFolderGroups: new Set(getStringArray(CollapsedFolderGroupsKey)),
       newRepositoryMenuExpanded: false,
       selectedItem: null,
-    }
-  }
-
-  public componentDidUpdate(prevProps: IRepositoriesListProps) {
-    if (prevProps.folderGroups !== this.props.folderGroups) {
-      const keys = new Set(
-        this.props.folderGroups.map(path =>
-          getGroupKey({ kind: 'folder', path })
-        )
-      )
-      const collapsedFolderGroups = new Set(
-        [...this.state.collapsedFolderGroups].filter(key => keys.has(key))
-      )
-      setStringArray(CollapsedFolderGroupsKey, [...collapsedFolderGroups])
-      this.setState({ collapsedFolderGroups })
     }
   }
 
@@ -310,7 +293,7 @@ export class RepositoriesList extends React.Component<
   private isGroupCollapsed = (group: RepositoryListGroup) =>
     group.kind === 'folder' &&
     this.props.filterText.length === 0 &&
-    this.state.collapsedFolderGroups.has(getGroupKey(group))
+    !this.props.expandedFolderGroups.has(folderGroupKey(group.path))
 
   private onFolderGroupKeyDown = (
     event: React.KeyboardEvent<HTMLButtonElement>
@@ -319,18 +302,9 @@ export class RepositoriesList extends React.Component<
   }
 
   private getFolderGroupClickHandler =
-    (group: RepositoryListGroup) =>
-    (event: React.MouseEvent<HTMLButtonElement>) => {
+    (folder: string) => (event: React.MouseEvent<HTMLButtonElement>) => {
       event.stopPropagation()
-      const key = getGroupKey(group)
-      const collapsedFolderGroups = new Set(this.state.collapsedFolderGroups)
-      if (collapsedFolderGroups.has(key)) {
-        collapsedFolderGroups.delete(key)
-      } else {
-        collapsedFolderGroups.add(key)
-      }
-      setStringArray(CollapsedFolderGroupsKey, [...collapsedFolderGroups])
-      this.setState({ collapsedFolderGroups })
+      this.props.onFolderGroupToggle(folder)
     }
 
   private renderGroupHeader = (group: RepositoryListGroup) => {
@@ -344,7 +318,7 @@ export class RepositoriesList extends React.Component<
           ariaExpanded={!collapsed}
           tooltip={label}
           onContextMenu={this.onFolderGroupsClick}
-          onClick={this.getFolderGroupClickHandler(group)}
+          onClick={this.getFolderGroupClickHandler(group.path)}
           onKeyDown={this.onFolderGroupKeyDown}
           disabled={this.props.filterText.length > 0}
         >
@@ -459,7 +433,7 @@ export class RepositoriesList extends React.Component<
           groups={groups}
           invalidationProps={{
             folderGroups: this.props.folderGroups,
-            collapsedFolderGroups: this.state.collapsedFolderGroups,
+            expandedFolderGroups: this.props.expandedFolderGroups,
             repositories: this.props.repositories,
             filterText: this.props.filterText,
             accounts: this.props.accounts,

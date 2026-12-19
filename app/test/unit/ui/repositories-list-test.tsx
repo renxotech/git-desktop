@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import * as React from 'react'
-import { render, screen, waitFor } from '../../helpers/ui/render'
+import { fireEvent, render, screen, waitFor } from '../../helpers/ui/render'
 import { RepositoriesList } from '../../../src/ui/repositories-list/repositories-list'
 import { Repository } from '../../../src/models/repository'
 import { Account } from '../../../src/models/account'
 import { gitHubRepoFixture } from '../../helpers/github-repo-builder'
 import { createMockDispatcher } from '../../helpers/mock-dispatcher'
+import * as Path from 'path'
+import { folderGroupKey } from '../../../src/ui/repositories-list/folder-groups'
 
 class ListResizeObserver implements ResizeObserver {
   public constructor(private readonly callback: ResizeObserverCallback) {}
@@ -59,6 +61,8 @@ function props(
   return {
     repositories,
     folderGroups: [],
+    expandedFolderGroups: new Set(),
+    onFolderGroupToggle: () => {},
     onAddFolderGroup: async () => {},
     onFolderGroupsChanged: () => {},
     accounts,
@@ -92,6 +96,69 @@ describe('RepositoriesList account groups', () => {
 
   afterEach(() => {
     window.ResizeObserver = originalResizeObserver
+  })
+
+  it('starts folders collapsed, expands only on explicit toggle and temporarily exposes search matches', async () => {
+    const first = Path.resolve('first-folder')
+    const second = Path.resolve('second-folder')
+    const firstRepo = new Repository(
+      Path.join(first, 'first-project'),
+      1,
+      null,
+      false
+    )
+    const secondRepo = new Repository(
+      Path.join(second, 'second-project'),
+      2,
+      null,
+      false
+    )
+    const toggles: string[] = []
+    const initial = {
+      ...props([firstRepo, secondRepo], []),
+      folderGroups: [first, second],
+      selectedRepository: firstRepo,
+      onFolderGroupToggle: (folder: string) => toggles.push(folder),
+    }
+    const view = render(<RepositoriesList {...initial} />)
+    const header = (name: string) => screen.getByRole('button', { name })
+    await waitFor(() => {
+      assert.equal(header(first).getAttribute('aria-expanded'), 'false')
+      assert.equal(header(second).getAttribute('aria-expanded'), 'false')
+      assert.equal(screen.queryByText('first-project'), null)
+    })
+    fireEvent.click(header(first))
+    assert.deepEqual(toggles, [first])
+    const expanded = new Set([folderGroupKey(first)])
+    view.rerender(
+      <RepositoriesList {...initial} expandedFolderGroups={expanded} />
+    )
+    await waitFor(() => {
+      assert.equal(header(first).getAttribute('aria-expanded'), 'true')
+      assert.equal(header(second).getAttribute('aria-expanded'), 'false')
+      assert.ok(screen.getByText('first-project'))
+    })
+    view.rerender(
+      <RepositoriesList
+        {...initial}
+        expandedFolderGroups={expanded}
+        filterText="second-project"
+      />
+    )
+    await waitFor(() => assert.ok(screen.getByText('second-project')))
+    view.rerender(
+      <RepositoriesList {...initial} expandedFolderGroups={expanded} />
+    )
+    await waitFor(() => {
+      assert.equal(header(second).getAttribute('aria-expanded'), 'false')
+      assert.equal(screen.queryByText('second-project'), null)
+    })
+    fireEvent.click(header(first))
+    assert.deepEqual(toggles, [first, first])
+    view.rerender(<RepositoriesList {...initial} />)
+    await waitFor(() =>
+      assert.equal(header(first).getAttribute('aria-expanded'), 'false')
+    )
   })
 
   it('updates headings when accounts change without changing the repository list', async () => {
