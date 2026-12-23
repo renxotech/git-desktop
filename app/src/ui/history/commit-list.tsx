@@ -54,6 +54,9 @@ interface ICommitListProps {
   /** Actual history tip when filtered rows no longer correspond to HEAD. */
   readonly currentTipSha?: string
 
+  /** Whether or not commits in this list can have their message edited. */
+  readonly canEditCommitMessages?: boolean
+
   /** Whether or the user can reset to commits in this list. */
   readonly canResetToCommits?: boolean
 
@@ -89,6 +92,9 @@ interface ICommitListProps {
   readonly onRevertCommit?: (commit: Commit) => void
 
   readonly onAmendCommit?: (commit: Commit, isLocalCommit: boolean) => void
+
+  /** Callback to fire to edit a commit's message */
+  readonly onEditCommitMessage?: (commit: Commit) => void
 
   /** Callback to fire to open a given commit on GitHub */
   readonly onViewCommitOnGitHub?: (sha: string) => void
@@ -769,6 +775,14 @@ export class CommitList extends React.Component<
       })
     }
 
+    if (this.props.canEditCommitMessages === true) {
+      items.push({
+        label: __DARWIN__ ? 'Edit Commit Message…' : 'Edit commit message…',
+        action: () => this.props.onEditCommitMessage?.(commit),
+        enabled: this.canEditCommitMessage(),
+      })
+    }
+
     if (canBeUndone) {
       items.push({
         label: __DARWIN__ ? 'Undo Commit…' : 'Undo commit…',
@@ -905,6 +919,15 @@ export class CommitList extends React.Component<
       onSquash !== undefined &&
       disableSquashing === false &&
       isMultiCommitOperationInProgress === false &&
+      this.props.isAssistedCommitRepositoryLocked !== true
+    )
+  }
+
+  private canEditCommitMessage(): boolean {
+    return (
+      this.props.canEditCommitMessages === true &&
+      this.props.onEditCommitMessage !== undefined &&
+      this.props.isMultiCommitOperationInProgress === false &&
       this.props.isAssistedCommitRepositoryLocked !== true
     )
   }

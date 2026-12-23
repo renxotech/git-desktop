@@ -13,9 +13,11 @@ export enum BannerType {
   CherryPickUndone = 'CherryPickUndone',
   SquashUndone = 'SquashUndone',
   ReorderUndone = 'ReorderUndone',
+  RewordUndone = 'RewordUndone',
   OpenThankYouCard = 'OpenThankYouCard',
   SuccessfulSquash = 'SuccessfulSquash',
   SuccessfulReorder = 'SuccessfulReorder',
+  SuccessfulReword = 'SuccessfulReword',
   ConflictsFound = 'ConflictsFound',
   OSVersionNoLongerSupported = 'OSVersionNoLongerSupported',
 }
@@ -114,6 +116,14 @@ export type Banner =
       readonly type: BannerType.ReorderUndone
       /** number of commits reordered */
       readonly commitsCount: number
+    }
+  | {
+      readonly type: BannerType.SuccessfulReword
+      /** callback to run when user clicks undo link in banner */
+      readonly onUndo?: () => void
+    }
+  | {
+      readonly type: BannerType.RewordUndone
     }
   | {
       readonly type: BannerType.ConflictsFound
