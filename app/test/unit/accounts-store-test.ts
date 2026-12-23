@@ -5,6 +5,8 @@ import { AccountsStore } from '../../src/lib/stores'
 import { InMemoryStore, AsyncInMemoryStore } from '../helpers/stores'
 import { TokenRefreshEvent } from '../../src/lib/credential-sessions'
 import { OAuthRefreshRejectedError } from '../../src/lib/oauth-token'
+import { getKeyForEndpoint } from '../../src/lib/auth'
+import { serializeAccountCredential } from '../../src/lib/account-credential'
 
 describe('AccountsStore', () => {
   let accountsStore: AccountsStore
@@ -254,14 +256,14 @@ describe('AccountsStore', () => {
 
       const users = await accountsStore.getAll()
       assert.equal(users[0].login, 'joan')
-      assert.equal(users[0].endpoint, 'https://api.whatever.ghe.com/')
+      assert.equal(users[0].endpoint, 'https://api.whatever.ghe.com')
 
       const persistedUsers = JSON.parse(dataStore.getItem('users'))
       assert.equal(persistedUsers[0].login, 'joan')
-      assert.equal(persistedUsers[0].endpoint, 'https://api.whatever.ghe.com/')
+      assert.equal(persistedUsers[0].endpoint, 'https://api.whatever.ghe.com')
     })
 
-    it('does NOT migrate GHE users already using the api. subdomain', async () => {
+    it('migrates .ghe.com users with a trailing slash in their endpoint', async () => {
       const dataStore = new InMemoryStore()
       dataStore.setItem(
         'users',
@@ -282,11 +284,11 @@ describe('AccountsStore', () => {
 
       const users = await accountsStore.getAll()
       assert.equal(users[0].login, 'joan')
-      assert.equal(users[0].endpoint, 'https://api.whatever.ghe.com/')
+      assert.equal(users[0].endpoint, 'https://api.whatever.ghe.com')
 
       const persistedUsers = JSON.parse(dataStore.getItem('users'))
       assert.equal(persistedUsers[0].login, 'joan')
-      assert.equal(persistedUsers[0].endpoint, 'https://api.whatever.ghe.com/')
+      assert.equal(persistedUsers[0].endpoint, 'https://api.whatever.ghe.com')
     })
 
     it('does NOT migrate GHES users still using /api/v3 to api. subdomain', async () => {
@@ -318,6 +320,190 @@ describe('AccountsStore', () => {
         persistedUsers[0].endpoint,
         'https://my-company-repos.com/api/v3'
       )
+    })
+
+    it('does NOT migrate .ghe.com users already using the canonical endpoint', async () => {
+      const dataStore = new InMemoryStore()
+      dataStore.setItem(
+        'users',
+        JSON.stringify([persistedUser('https://api.whatever.ghe.com')])
+      )
+      const secureStore = new AsyncInMemoryStore()
+      await secureStore.setItem(
+        getKeyForEndpoint('https://api.whatever.ghe.com'),
+        'joan',
+        'deadbeef'
+      )
+      accountsStore = new AccountsStore(dataStore, secureStore)
+
+      const users = await accountsStore.getAll()
+      assert.equal(users[0].endpoint, 'https://api.whatever.ghe.com')
+      assert.equal(users[0].token, 'deadbeef')
+    })
+  })
+
+  describe('migrating tokens of .ghe.com users', () => {
+    const canonicalEndpoint = 'https://api.whatever.ghe.com'
+
+    const legacyEndpoints = [
+      'https://api.whatever.ghe.com/',
+      'https://whatever.ghe.com/api/v3',
+    ]
+
+    for (const legacyEndpoint of legacyEndpoints) {
+      it(`moves the token from ${legacyEndpoint} to the canonical key`, async () => {
+        const dataStore = new InMemoryStore()
+        dataStore.setItem(
+          'users',
+          JSON.stringify([persistedUser(legacyEndpoint)])
+        )
+        const secureStore = new AsyncInMemoryStore()
+        const legacyKey = getKeyForEndpoint(legacyEndpoint)
+        const canonicalKey = getKeyForEndpoint(canonicalEndpoint)
+        await secureStore.setItem(legacyKey, 'joan', 'deadbeef')
+
+        accountsStore = new AccountsStore(dataStore, secureStore)
+
+        const users = await accountsStore.getAll()
+        assert.equal(users[0].endpoint, canonicalEndpoint)
+        assert.equal(users[0].token, 'deadbeef')
+
+        assert.equal(
+          await secureStore.getItem(canonicalKey, 'joan'),
+          'deadbeef'
+        )
+        assert.equal(await secureStore.getItem(legacyKey, 'joan'), null)
+
+        // Reloading from the persisted (migrated) state keeps the token
+        const reloadedStore = new AccountsStore(dataStore, secureStore)
+        const reloadedUsers = await reloadedStore.getAll()
+        assert.equal(reloadedUsers[0].endpoint, canonicalEndpoint)
+        assert.equal(reloadedUsers[0].token, 'deadbeef')
+      })
+    }
+
+    it('recovers tokens lost by a previous endpoint migration', async () => {
+      // Previous versions migrated the endpoint from /api/v3 to the api.
+      // subdomain without moving the token, leaving it under the old key.
+      const dataStore = new InMemoryStore()
+      dataStore.setItem(
+        'users',
+        JSON.stringify([persistedUser('https://api.whatever.ghe.com/')])
+      )
+      const secureStore = new AsyncInMemoryStore()
+      const legacyKey = getKeyForEndpoint('https://whatever.ghe.com/api/v3')
+      await secureStore.setItem(legacyKey, 'joan', 'deadbeef')
+
+      accountsStore = new AccountsStore(dataStore, secureStore)
+
+      const users = await accountsStore.getAll()
+      assert.equal(users[0].endpoint, canonicalEndpoint)
+      assert.equal(users[0].token, 'deadbeef')
+      assert.equal(
+        await secureStore.getItem(getKeyForEndpoint(canonicalEndpoint), 'joan'),
+        'deadbeef'
+      )
+      assert.equal(await secureStore.getItem(legacyKey, 'joan'), null)
+    })
+
+    it('moves the complete OAuth credential and preserves managed author overrides', async () => {
+      const dataStore = new InMemoryStore()
+      const legacyEndpoint = legacyEndpoints[0]
+      dataStore.setItem(
+        'users',
+        JSON.stringify([persistedUser(legacyEndpoint)])
+      )
+      dataStore.setItem(
+        'commit-identity-settings',
+        JSON.stringify({
+          mode: 'desktop',
+          identities: [
+            {
+              endpoint: legacyEndpoint,
+              login: 'joan',
+              name: 'Custom Author',
+              email: 'author@example.com',
+              nameOverridden: true,
+              emailOverridden: true,
+            },
+          ],
+        })
+      )
+      const secureStore = new AsyncInMemoryStore()
+      const credential = serializeAccountCredential({
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        expiresAt: Date.now() + 3600000,
+      })
+      await secureStore.setItem(
+        getKeyForEndpoint(legacyEndpoint),
+        'joan',
+        credential
+      )
+      accountsStore = new AccountsStore(dataStore, secureStore)
+      const users = await accountsStore.getAll()
+      assert.equal(users[0].token, 'access')
+      assert.equal(
+        await secureStore.getItem(getKeyForEndpoint(canonicalEndpoint), 'joan'),
+        credential
+      )
+      assert.equal(
+        await secureStore.getItem(getKeyForEndpoint(legacyEndpoint), 'joan'),
+        null
+      )
+      assert.deepStrictEqual(
+        accountsStore.getCommitIdentitySettings().identities,
+        [
+          {
+            endpoint: canonicalEndpoint,
+            login: 'joan',
+            name: 'Custom Author',
+            email: 'author@example.com',
+            nameOverridden: true,
+            emailOverridden: true,
+          },
+        ]
+      )
+    })
+
+    it('prefers a token already stored under the canonical key', async () => {
+      const dataStore = new InMemoryStore()
+      dataStore.setItem(
+        'users',
+        JSON.stringify([persistedUser('https://api.whatever.ghe.com/')])
+      )
+      const secureStore = new AsyncInMemoryStore()
+      const legacyKey = getKeyForEndpoint('https://api.whatever.ghe.com/')
+      await secureStore.setItem(legacyKey, 'joan', 'old')
+      await secureStore.setItem(
+        getKeyForEndpoint(canonicalEndpoint),
+        'joan',
+        'new'
+      )
+
+      accountsStore = new AccountsStore(dataStore, secureStore)
+
+      const users = await accountsStore.getAll()
+      assert.equal(users[0].token, 'new')
+      assert.equal(await secureStore.getItem(legacyKey, 'joan'), 'old')
+    })
+
+    it('keeps the legacy token if it cannot be moved', async () => {
+      const dataStore = new InMemoryStore()
+      dataStore.setItem(
+        'users',
+        JSON.stringify([persistedUser('https://api.whatever.ghe.com/')])
+      )
+      const secureStore = new AsyncInMemoryStore()
+      const legacyKey = getKeyForEndpoint('https://api.whatever.ghe.com/')
+      await secureStore.setItem(legacyKey, 'joan', 'deadbeef')
+      secureStore.setItem = () => Promise.reject(new Error('locked keychain'))
+
+      accountsStore = new AccountsStore(dataStore, secureStore)
+
+      const users = await accountsStore.getAll()
+      assert.equal(users[0].token, 'deadbeef')
+      assert.equal(await secureStore.getItem(legacyKey, 'joan'), 'deadbeef')
     })
   })
 
@@ -386,8 +572,21 @@ describe('AccountsStore', () => {
       )
       const store = new AccountsStore(dataStore, new AsyncInMemoryStore())
       assert.deepStrictEqual(await store.getPersistedIdentities(), [
-        { endpoint: 'https://api.whatever.ghe.com/', login: 'joan' },
+        { endpoint: 'https://api.whatever.ghe.com', login: 'joan' },
       ])
     })
   })
 })
+
+function persistedUser(endpoint: string) {
+  return {
+    login: 'joan',
+    endpoint,
+    token: '',
+    emails: [],
+    avatarURL: '',
+    id: 1,
+    name: '',
+    plan: 'free',
+  }
+}

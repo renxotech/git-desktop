@@ -187,7 +187,6 @@ import {
   getDotComAPIEndpoint,
   getHTMLURL,
   IAPIOrganization,
-  getEndpointForRepository,
   IAPIFullRepository,
   IAPIComment,
   IAPIRepoRuleset,
@@ -2797,7 +2796,13 @@ export class AppStore extends TypedBaseStore<IAppState> {
       return null
     }
 
-    const endpoint = getEndpointForRepository(repoUrl)
+    const endpoint = getEndpointForRemote(
+      remoteUrl,
+      this.accounts.map(account => account.endpoint)
+    )
+    if (endpoint === null) {
+      return null
+    }
     const matches = (repository: GitHubRepository) =>
       repository.endpoint === endpoint &&
       repository.owner.login.toLowerCase() === remoteUrl.owner.toLowerCase() &&
