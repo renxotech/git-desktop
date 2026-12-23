@@ -1,9 +1,12 @@
 # Date-based local builds
 
-Run `build.cmd -NoLaunch` on Windows, or
+Run `build.cmd -NoLaunch` from Command Prompt or `./build.cmd -NoLaunch` from
+PowerShell on Windows, or
 `bash script/build-local.sh --no-launch` from Ubuntu WSL. These local build
 entry points create versions such as `v2026.11.10_01`. Low-level npm
 compile/build commands remain available without automatic tagging.
+The Windows wrapper prefers PowerShell 7 when `pwsh.exe` is on PATH, otherwise
+uses Windows PowerShell 5.1. Both hosts use the same build and SHA-256 logic.
 
 Before compiling, `build.cmd` synchronizes dependencies with `npm ci` when either
 dependency tree is missing or its successful-install fingerprint no longer

@@ -44,8 +44,10 @@ function Invoke-DesktopBuildStage {
 
 try {
     if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
-        throw 'This build requires Windows PowerShell and Windows Node. From WSL, use bash script/build-local.sh.'
+        throw 'This build requires PowerShell on Windows and Windows Node. From WSL, use bash script/build-local.sh.'
     }
+    # Resolve the utility module from the selected runtime, not an inherited module path.
+    Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop
     if ($InstallDependencies -and $SkipDependencyCheck) {
         throw 'Choose either -InstallDependencies or -SkipDependencyCheck, not both.'
     }

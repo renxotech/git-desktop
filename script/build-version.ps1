@@ -39,6 +39,23 @@ function Get-DesktopBuildStatus {
     }
 }
 
+function Get-DesktopFileHash {
+    param([string]$Path)
+    # Use the runtime's SHA-256 directly in both Windows PowerShell and PowerShell 7.
+    # Do not depend on cmdlet discovery or module autoloading during finalization.
+    $taskHasher = [Security.Cryptography.SHA256]::Create()
+    try {
+        $taskStream = [IO.File]::OpenRead($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path))
+        try {
+            return [BitConverter]::ToString($taskHasher.ComputeHash($taskStream)).Replace('-', '')
+        } finally {
+            $taskStream.Dispose()
+        }
+    } finally {
+        $taskHasher.Dispose()
+    }
+}
+
 # Shared by the local builder and disposable-repository validation.
 function Get-DesktopSourceFingerprint {
     $taskPathspecs = @('.', ':(exclude,glob)docs/**/*.md') + @($script:DesktopBuildProseFiles | ForEach-Object { ':(exclude,literal)' + $_ })
@@ -47,7 +64,7 @@ function Get-DesktopSourceFingerprint {
     $taskFiles = @(Get-DesktopBuildStatus | Where-Object { $_.StartsWith('?? ') } | ForEach-Object { $_.Substring(3) })
     $taskParts = @($taskDiff, $taskIndexDiff)
     foreach ($taskFile in $taskFiles) {
-        $taskParts += "$taskFile $((Get-FileHash -LiteralPath $taskFile -Algorithm SHA256).Hash)"
+        $taskParts += "$taskFile $(Get-DesktopFileHash -Path $taskFile)"
     }
     $taskHasher = [Security.Cryptography.SHA256]::Create()
     try {
@@ -112,7 +129,7 @@ function Complete-DesktopBuildVersion {
         sourceHead = $Version.Head
         sourceDirty = $Version.Dirty
         builtAt = (Get-Date).ToUniversalTime().ToString('o')
-        executableSha256 = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash.ToLowerInvariant()
+        executableSha256 = (Get-DesktopFileHash -Path $Executable).ToLowerInvariant()
     }
     $taskManifest | ConvertTo-Json | Set-Content -LiteralPath (Join-Path (Split-Path -Parent $Executable) 'build-info.json') -Encoding UTF8
     if (!$Version.Dirty) {

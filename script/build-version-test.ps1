@@ -31,10 +31,14 @@ try {
     Assert-Rejected { Complete-DesktopBuildVersion $taskVersion 'missing.exe' } 'missing'
     New-Item -ItemType Directory dist | Out-Null
     Set-Content dist/app.exe 'fixture executable'
+    $taskExpectedHash = (Get-FileHash -LiteralPath dist/app.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+    # Simulate the missing cmdlet reported after packaging. Version finalization
+    # and dirty fingerprints must still work without Get-FileHash.
+    function Get-FileHash { throw 'Get-FileHash unavailable' }
     Complete-DesktopBuildVersion $taskVersion (Join-Path $taskFixture 'dist/app.exe')
     Assert-Version ((Invoke-BuildGit -GitArguments @('cat-file', '-t', $taskVersion.Tag)) -eq 'tag') 'Annotated tag'
     $taskInfo = Get-Content dist/build-info.json -Raw | ConvertFrom-Json
-    Assert-Version ($taskInfo.sourceHead -eq $taskVersion.Head -and !$taskInfo.sourceDirty -and $taskInfo.executableSha256.Length -eq 64) 'Manifest identity and checksum'
+    Assert-Version ($taskInfo.sourceHead -eq $taskVersion.Head -and !$taskInfo.sourceDirty -and $taskInfo.executableSha256 -ceq $taskExpectedHash) 'Manifest identity and checksum without Get-FileHash'
     Assert-Version ((New-DesktopBuildVersion -Date $taskDay).Tag -eq 'v2026.11.10_02') 'Same day increments'
     Assert-Version ((New-DesktopBuildVersion -Date $taskDay.AddDays(1)).Tag -eq 'v2026.11.11_01') 'New day resets'
     Invoke-BuildGit -GitArguments @('tag', 'v2026.11.10_99')
