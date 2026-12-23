@@ -526,7 +526,7 @@ describe('AppStore explicitly adding repositories', () => {
     })
 
     describe('worktrees', () => {
-      async function setupWorktree(t: TestContext) {
+      async function createWorktree(t: TestContext) {
         const { setupEmptyRepository } = await import(
           '../../helpers/repositories'
         )
@@ -541,6 +541,11 @@ describe('AppStore explicitly adding repositories', () => {
         })
         const worktreePath = Path.join(await createTempDirectory(t), 'wt')
         await addWorktree(main, worktreePath, { createBranch: 'wt' })
+        return { main, worktreePath }
+      }
+
+      async function setupWorktree(t: TestContext) {
+        const { main, worktreePath } = await createWorktree(t)
         const added = await stores.repositoriesStore.addRepository(
           worktreePath,
           main.resolvedGitDir
@@ -564,7 +569,9 @@ describe('AppStore explicitly adding repositories', () => {
       })
 
       it('uses the current account after switching back to a worktree', async t => {
-        const { main } = await setupWorktree(t)
+        // Switching within one registration must not select an independently
+        // registered worktree, which has its own account assignment.
+        const { main } = await createWorktree(t)
         const { listWorktrees } = await import('../../../src/lib/git/worktree')
         const { realpath } = await import('fs/promises')
         const mainPath = await realpath(main.path)
@@ -592,9 +599,11 @@ describe('AppStore explicitly adding repositories', () => {
         const mainStore = appStore['gitStoreCache'].get(alices)
 
         const switched = await appStore._switchWorktree(alices, otherEntry)
+        assert.strictEqual(switched.id, alices.id)
         const bobs = await appStore._updateRepositoryAccount(switched, 'bob')
         const back = await appStore._switchWorktree(bobs, mainEntry)
 
+        assert.strictEqual(back.id, alices.id)
         assert.strictEqual(back.login, 'bob')
         assert.strictEqual(appStore['gitStoreCache'].get(back), mainStore)
         assert.strictEqual(mainStore.repository.login, 'bob')
