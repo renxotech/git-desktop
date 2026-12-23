@@ -18,13 +18,30 @@ jobs:
     permissions:
       contents: read
     steps:
+      # Copilot's setup runner can ignore the ordinary workflow's job condition.
+      - name: Check exact Copilot opt-ins
+        id: copilot-opt-in
+        shell: bash
+        env:
+          ENABLE_AI: ${{ vars.DESKTOP_ENABLE_AI }}
+          ENABLE_COPILOT: ${{ vars.DESKTOP_ENABLE_COPILOT }}
+          ENABLE_WORKFLOW: ${{ vars.DESKTOP_AI_COPILOT_SETUP }}
+        run: |
+          if [ "$ENABLE_AI" = true ] &&
+             [ "$ENABLE_COPILOT" = true ] &&
+             [ "$ENABLE_WORKFLOW" = true ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout repository
+        if: ${{ steps.copilot-opt-in.outputs.enabled == 'true' }}
         uses: actions/checkout@v7
         with:
           submodules: recursive
           persist-credentials: false
 
       - name: Set up Node.js
+        if: ${{ steps.copilot-opt-in.outputs.enabled == 'true' }}
         uses: actions/setup-node@v6
         with:
           node-version-file: '.nvmrc'
@@ -35,9 +52,11 @@ jobs:
             vendor/*/package-lock.json
 
       - name: Install Linux keytar dependencies
+        if: ${{ steps.copilot-opt-in.outputs.enabled == 'true' }}
         run: |
           sudo apt-get update
           sudo apt-get install -y libsecret-1-dev
 
       - name: Install dependencies
+        if: ${{ steps.copilot-opt-in.outputs.enabled == 'true' }}
         run: npm ci

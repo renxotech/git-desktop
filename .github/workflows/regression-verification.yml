@@ -65,11 +65,33 @@ env:
   COPILOT_AUTO_TIER: ${{ inputs.auto_tier || 'intelligence' }}
 
 jobs:
-  plan:
-    name: Plan Verification
+  copilot-opt-in:
+    name: Check exact Copilot opt-ins
     if:
       ${{ vars.DESKTOP_ENABLE_AI == 'true' && vars.DESKTOP_ENABLE_COPILOT ==
       'true' && vars.DESKTOP_AI_REGRESSION_VERIFICATION == 'true' }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      enabled: ${{ steps.flags.outputs.enabled }}
+    steps:
+      - id: flags
+        shell: bash
+        env:
+          ENABLE_AI: ${{ vars.DESKTOP_ENABLE_AI }}
+          ENABLE_COPILOT: ${{ vars.DESKTOP_ENABLE_COPILOT }}
+          ENABLE_WORKFLOW: ${{ vars.DESKTOP_AI_REGRESSION_VERIFICATION }}
+        run: |
+          if [ "$ENABLE_AI" = true ] &&
+             [ "$ENABLE_COPILOT" = true ] &&
+             [ "$ENABLE_WORKFLOW" = true ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  plan:
+    name: Plan Verification
+    needs: copilot-opt-in
+    if: ${{ needs.copilot-opt-in.outputs.enabled == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     outputs:
