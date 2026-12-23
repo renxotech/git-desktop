@@ -11,7 +11,7 @@
     "cli": "node script/checked-run.mjs app app/src/cli/main.ts",
     "check:eslint": "node script/type-check.mjs eslint",
     "test:eslint": "node script/test.mjs eslint-rules",
-    "test:script": "node script/test.mjs script",
+    "test:script": "node script/test.mjs script script/build-dependencies-test.cjs",
     "test": "node script/test.mjs",
     "test:unit": "node script/test.mjs",
     "test:setup": "node script/checked-run.mjs scripts script/test-setup.ts",
@@ -66,6 +66,14 @@
     "url": "https://desktop.github.com/"
   },
   "license": "MIT",
+  "allowScripts": {
+    "@parcel/watcher@2.6.0": true,
+    "electron-winstaller@5.4.4": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true,
+    "file:vendor/printenvz": true,
+    "process-proxy@0.6.0": true
+  },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0",
     "npm": ">= 11.17.0"

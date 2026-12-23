@@ -20,6 +20,11 @@ submodules, and checks the build scripts. Application packages are installed
 afresh so edited native sources rebuild after switching branches. CI uses the
 same command and fails if a manifest and its lockfile disagree.
 
+For local Windows builds, `build.cmd` runs `npm ci` automatically when its
+dependency fingerprint changes. It reuses an unchanged successful installation.
+See [date-based local builds](../date-based-builds.md) for force/skip options and
+the separate submodule prerequisites.
+
 Use `npm install` when updating a manifest and its lockfile. For application
 dependencies, use `npm install --prefix app`; do not add them to the root package.
 Commit the corresponding `package.json` and `package-lock.json` together.
@@ -98,7 +103,12 @@ packages for the target CPU via npm's `--cpu` option. The application's
 `allowScripts` policy skips only Koffi's install hook, which otherwise tries
 loading a host binary during target installation. Desktop uses the target's
 published Koffi prebuild instead of compiling Koffi from source; missing target
-packages fail the esbuild bundle. Other native install hooks still run normally.
+packages fail the esbuild bundle. The two manifests explicitly approve the
+reviewed install hooks of locked registry versions and local vendor paths for
+npm 12 compatibility. When updating a locked version with an install script,
+review its hook and update its approval. Automatic local builds reject new
+unreviewed hooks before replacing dependencies, and use strict approval
+enforcement with npm 12.
 
 `app/.prebuild-installrc` forces the pinned legacy downloader to attempt prebuilt
 native binaries even though modern npm omits its expected `_from` metadata.

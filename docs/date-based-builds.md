@@ -5,15 +5,50 @@ Run `build.cmd -NoLaunch` on Windows, or
 entry points create versions such as `v2026.11.10_01`. Low-level npm
 compile/build commands remain available without automatic tagging.
 
-Before compiling, `build.cmd` checks that the installed notification dependency
-matches this checkout's vendor sources and its last successful native/TypeScript
-build. Existing installs without a build receipt also require preparation. If
-this check fails, close active builds and run `npm run repair:notifications` in
-the dependency-owning checkout, then retry the build. The explicit repair copies
-only this vendor package's build inputs and runs its existing install lifecycle;
-it does not reinstall the dependency graph or edit lockfiles. The default build
-check is read-only. Linked dependency trees and obsolete installed source files
-are refused rather than overwritten; the latter require the normal fresh
+Before compiling, `build.cmd` synchronizes dependencies with `npm ci` when either
+dependency tree is missing or its successful-install fingerprint no longer
+matches. The fingerprint includes both manifests and lockfiles, project npm
+configuration, installation scripts, vendored package sources, Node/npm versions
+and the platform and architecture. A successful installation writes local receipts
+inside both `node_modules` directories; a missing receipt (including the first
+build after a manual install), failed installation or changed installed lockfile
+requires a fresh install. Unchanged dependencies are reused. This is a cache
+check, not an exhaustive integrity audit of every installed file. It never
+selects newer dependency versions or rewrites lockfiles deliberately.
+
+Automatic synchronization supports npm 11.17+ (11.x) and npm 12.x. Both
+package manifests explicitly approve reviewed, locked registry versions and
+local vendor sources that need install scripts, while retaining the Koffi
+denial. The builder checks both lockfiles for unreviewed scripts before
+replacing either installation, and enables npm 12's strict script policy for
+both installs. Review and update the relevant `allowScripts` entries when a
+dependency with an install hook is added or upgraded. The builder never
+disables npm 12's approval policy to make an install succeed.
+
+Use `build.cmd -InstallDependencies` (WSL: `--install-dependencies`) to force a
+fresh installation, or `-SkipDependencyCheck` (WSL: `--skip-dependency-check`)
+to use manually managed dependencies without automatic synchronization. These
+options cannot be combined and do not apply to `-LaunchOnly`. Submodule assets
+must still be initialized separately (`git submodule update --init`); automatic
+npm installs skip the root postinstall's submodule update to preserve local
+submodule work. A per-checkout file lock prevents simultaneous local builds
+from replacing each other's dependencies. Do not run manual npm installs or
+other build commands concurrently with a local build.
+
+Automatic installation refuses shared or linked dependency directories. Prepare
+the owning checkout and use the skip option only when its dependencies match
+this checkout. The skip option does not bypass the Electron and notification
+prerequisite checks.
+
+The installed notification dependency must also match this checkout's vendor
+sources and its last successful native/TypeScript build. With automatic checks
+enabled, a failed notification verification triggers a reinstall, even if the
+fingerprint matches. To repair only the notification dependency, close active
+builds and run `npm run repair:notifications` in the dependency-owning checkout.
+The explicit repair copies only this vendor package's build inputs and runs its
+existing install lifecycle; it does not reinstall the dependency graph or edit
+lockfiles. Linked dependency trees and obsolete installed source files are
+refused rather than overwritten; the latter require the normal fresh
 dependency installation. Worktrees sharing dependencies must coordinate with
 their owning checkout before repair.
 
@@ -36,8 +71,9 @@ analysis. Unset, null, empty, false and invalid values disable it. The build
 entry point restores the prior environment after success or failure. Report
 generation still uses the existing staging/report location and packaging filter.
 
-The local build entry point prints elapsed seconds for compilation and resource
-preparation (including Sass/license checks), package copy/promotion, version
+The local build entry point prints elapsed seconds for dependency preparation,
+compilation and resource preparation (including Sass/license checks), package
+copy/promotion, version
 finalization and default-output housekeeping. Failed stages print `failed`
 and preserve the existing failure result. Housekeeping remains best effort:
 its warnings can accompany a completed timing line. Explicit output builds
@@ -75,7 +111,9 @@ These previews show `v2026.11.10_01-dirty` and never create a release tag.
 Unresolved conflicts are always rejected. The builder rejects changes to HEAD,
 tracked diffs or untracked build inputs detected during packaging. Ignored files and
 submodule contents are outside this source-state check; dependencies and static
-assets must be prepared before building. Avoid editing source during a build.
+assets must be prepared before building; the local wrapper prepares npm
+dependencies automatically unless explicitly skipped. Avoid editing source during
+a build.
 Default output folders use the generated label, for example
 `dist/v2026.11.11_01/GitDesktop-win32-x64/GitDesktop.exe` (or a `-dirty` label).
 An older running build can stay open while a new version builds. A running app
@@ -105,11 +143,12 @@ version (latest build time breaks equal-version ties), with the legacy
 `-LaunchOnly -OutputDirectory dist/my-preview` to select a custom output.
 Launch-only runs do not allocate versions or clean older outputs.
 
-Validate version/tag behavior without compiling the app:
+Validate version/tag, output and dependency behavior without compiling the app:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File script/build-version-test.ps1
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File script/build-output-test.ps1
+node --test script/build-dependencies-test.cjs
 ```
 
 The validation uses a disposable local repository and does not modify this

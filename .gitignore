@@ -39,5 +39,6 @@ dist-build/
 docs/Codex-ToDo.md
 docs/Codex-ToDo.md
 /tmp
+/.desktop-local-build.lock
 /docs/tasks/assisted-commit-test-split/evidence
 /docs/tasks
