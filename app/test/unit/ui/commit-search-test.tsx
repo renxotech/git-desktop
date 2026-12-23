@@ -4,6 +4,7 @@ import * as React from 'react'
 import { CompareSidebar } from '../../../src/ui/history/compare'
 import { CommitList } from '../../../src/ui/history/commit-list'
 import { Commit } from '../../../src/models/commit'
+import { Branch, BranchType } from '../../../src/models/branch'
 import { CommitIdentity } from '../../../src/models/commit-identity'
 import { Repository } from '../../../src/models/repository'
 import { RepositoryStateCache } from '../../../src/lib/stores/repository-state-cache'
@@ -105,13 +106,27 @@ describe('history commit search', () => {
 
   it('disables position-dependent history edits while results are filtered', () => {
     const { props } = makeProps()
+    const currentBranch = new Branch(
+      'main',
+      null,
+      { sha: 'head' },
+      BranchType.Local,
+      'refs/heads/main'
+    )
+    const unfiltered = new CompareSidebar({ ...props, currentBranch })
+    assert.equal(
+      unfiltered['renderCommitList']().props.canEditCommitMessages,
+      true
+    )
     const sidebar = new CompareSidebar({
       ...props,
+      currentBranch,
       compareState: { ...props.compareState, searchQuery: 'needle' },
     })
     const list = sidebar['renderCommitList']()
     assert.equal(list.props.canUndoCommits, false)
     assert.equal(list.props.canAmendCommits, false)
+    assert.equal(list.props.canEditCommitMessages, false)
     assert.equal(list.props.canResetToCommits, false)
     assert.equal(list.props.reorderingEnabled, false)
     assert.equal(list.props.disableSquashing, true)
