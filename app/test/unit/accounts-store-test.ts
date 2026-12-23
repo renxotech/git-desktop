@@ -518,13 +518,14 @@ describe('AccountsStore', () => {
       name: '',
     })
 
-    it('includes accounts whose credentials could not be read', async () => {
+    it('preserves unreadable accounts during migration and later saves', async () => {
       const dataStore = new InMemoryStore()
+      const canonicalEndpoint = 'https://api.company.ghe.com'
       dataStore.setItem(
         'users',
         JSON.stringify([
           persisted('alice', 'https://api.github.com'),
-          persisted('bob', 'https://enterprise.example.com/api/v3'),
+          persisted('bob', `${canonicalEndpoint}/`),
         ])
       )
       const secureStore = new AsyncInMemoryStore()
@@ -543,18 +544,31 @@ describe('AccountsStore', () => {
       )
       assert.deepStrictEqual(await store.getPersistedIdentities(), [
         { endpoint: 'https://api.github.com', login: 'alice' },
-        { endpoint: 'https://enterprise.example.com/api/v3', login: 'bob' },
+        { endpoint: canonicalEndpoint, login: 'bob' },
       ])
+      const assertBobWasPreserved = () => {
+        const saved = JSON.parse(dataStore.getItem('users') ?? '[]')
+        assert.deepStrictEqual(
+          saved.find((account: { login: string }) => account.login === 'bob'),
+          persisted('bob', canonicalEndpoint)
+        )
+      }
+      assertBobWasPreserved()
+      await store.addAccount(
+        new Account('charlie', 'https://api.github.com', 'token', [], '', 3, '')
+      )
+      assertBobWasPreserved()
     })
 
-    it('includes accounts whose stored credentials were unusable', async () => {
+    it('retains the identity for reconciliation but removes malformed credentials', async () => {
       const dataStore = new InMemoryStore()
       dataStore.setItem(
         'users',
         JSON.stringify([persisted('alice', 'https://api.github.com')])
       )
       const secureStore = new AsyncInMemoryStore()
-      secureStore.getItem = async () => 'github-desktop-oauth:not json'
+      const key = getKeyForEndpoint('https://api.github.com')
+      await secureStore.setItem(key, 'alice', 'github-desktop-oauth:not json')
       const store = new AccountsStore(dataStore, secureStore)
       store.onDidError(() => {})
 
@@ -562,6 +576,10 @@ describe('AccountsStore', () => {
       assert.deepStrictEqual(await store.getPersistedIdentities(), [
         { endpoint: 'https://api.github.com', login: 'alice' },
       ])
+      assert.equal(await secureStore.getItem(key, 'alice'), null)
+      assert.deepStrictEqual(JSON.parse(dataStore.getItem('users') ?? '[]'), [])
+      const reloaded = new AccountsStore(dataStore, secureStore)
+      assert.deepStrictEqual(await reloaded.getAll(), [])
     })
 
     it('uses migrated endpoints', async () => {

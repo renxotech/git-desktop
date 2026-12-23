@@ -308,7 +308,7 @@ describe('RepositoriesDatabase', () => {
     await db.delete()
   })
 
-  describe('migrating from version 9 to 10', () => {
+  describe('migrating GHE endpoints to version 12', () => {
     const dbName = 'TestRepositoriesDatabaseGHEOwners'
     const canonical = 'https://api.whatever.ghe.com'
 
@@ -352,7 +352,7 @@ describe('RepositoriesDatabase', () => {
       )
       db.close()
 
-      db = new RepositoriesDatabase(dbName, 10)
+      db = new RepositoriesDatabase(dbName, 12)
       await db.open()
 
       assert.equal(await db.owners.count(), 3)
@@ -372,7 +372,7 @@ describe('RepositoriesDatabase', () => {
     })
 
     it('merges duplicate .ghe.com owners and their repositories', async () => {
-      let db = new RepositoriesDatabase(dbName, 9)
+      let db = new RepositoriesDatabase(dbName, 11)
       await db.delete()
       await db.open()
 
@@ -384,22 +384,33 @@ describe('RepositoriesDatabase', () => {
       )
       const newOwner = await addOwner(db, `${canonical}/`, 'Desktop')
 
-      const oldShared = await db.gitHubRepositories.add(
-        ghRepo(oldOwner, 'shared')
-      )
-      const oldOnly = await db.gitHubRepositories.add(
-        ghRepo(oldOwner, 'old-only')
-      )
-      const oldFork = await db.gitHubRepositories.add(
-        ghRepo(oldOwner, 'fork', oldShared)
-      )
-      const newShared = await db.gitHubRepositories.add(
-        ghRepo(newOwner, 'shared')
-      )
+      const oldShared = await db.gitHubRepositories.add({
+        ...ghRepo(oldOwner, 'shared'),
+        accountLogin: 'alice',
+      })
+      const oldOnly = await db.gitHubRepositories.add({
+        ...ghRepo(oldOwner, 'old-only'),
+        accountLogin: 'alice',
+      })
+      const oldFork = await db.gitHubRepositories.add({
+        ...ghRepo(oldOwner, 'fork', oldShared),
+        accountLogin: 'alice',
+      })
+      const newShared = await db.gitHubRepositories.add({
+        ...ghRepo(newOwner, 'shared'),
+        accountLogin: 'alice',
+      })
+      const otherAccount = await db.gitHubRepositories.add({
+        ...ghRepo(oldOwner, 'shared'),
+        accountLogin: 'bob',
+        permissions: 'read',
+      })
 
       await db.protectedBranches.bulkAdd([
         { repoId: oldShared, name: 'main' },
+        { repoId: oldShared, name: 'release' },
         { repoId: newShared, name: 'main' },
+        { repoId: otherAccount, name: 'private-branch' },
       ])
 
       const localRepo = await db.repositories.add({
@@ -408,9 +419,17 @@ describe('RepositoriesDatabase', () => {
         gitHubRepositoryID: oldShared,
         missing: false,
       })
+      const unlinked = await db.repositories.add({
+        path: '/tmp/unlinked',
+        alias: null,
+        gitHubRepositoryID: null,
+        missing: false,
+        login: 'bob',
+        accountEndpoint: `${canonical}/`,
+      })
       db.close()
 
-      db = new RepositoriesDatabase(dbName, 10)
+      db = new RepositoriesDatabase(dbName, 12)
       await db.open()
 
       const owners = await db.owners.toArray()
@@ -421,6 +440,16 @@ describe('RepositoriesDatabase', () => {
       assert.equal(owners[0].key, getOwnerKey(canonical, 'desktop'))
 
       assert.equal(await db.gitHubRepositories.get(oldShared), undefined)
+      assert.deepStrictEqual(await db.gitHubRepositories.get(otherAccount), {
+        ...ghRepo(newOwner, 'shared'),
+        id: otherAccount,
+        accountLogin: 'bob',
+        permissions: 'read',
+      })
+      assert.equal(
+        (await db.repositories.get(unlinked))?.accountEndpoint,
+        canonical
+      )
       assert.equal(
         (await db.gitHubRepositories.get(newShared))?.ownerID,
         newOwner
@@ -442,6 +471,8 @@ describe('RepositoriesDatabase', () => {
       const protectedBranches = await db.protectedBranches.toArray()
       assert.deepStrictEqual(protectedBranches, [
         { repoId: newShared, name: 'main' },
+        { repoId: newShared, name: 'release' },
+        { repoId: otherAccount, name: 'private-branch' },
       ])
 
       await db.delete()

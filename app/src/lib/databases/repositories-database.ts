@@ -424,6 +424,15 @@ async function mergeOwnerGitHubRepositories(
     await ghReposTable
       .filter(r => r.parentID === fromID)
       .modify({ parentID: toID })
+    const protectedBranches = await protectedBranchesTable
+      .where('repoId')
+      .equals(fromID)
+      .toArray()
+    // Both records belong to the same account scope. Retain known protections
+    // until the canonical repository's branch-protection cache is refreshed.
+    await protectedBranchesTable.bulkPut(
+      protectedBranches.map(branch => ({ ...branch, repoId: toID }))
+    )
     await protectedBranchesTable.where('repoId').equals(fromID).delete()
     await ghReposTable.delete(fromID)
   }

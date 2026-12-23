@@ -13,7 +13,10 @@ import { compare, compareDescending } from '../compare'
 import { Disposable } from 'event-kit'
 import { deleteToken } from '../api'
 import { IOAuthToken, refreshOAuthToken } from '../oauth-token'
-import { deserializeAccountCredential } from '../account-credential'
+import {
+  AccountCredential,
+  deserializeAccountCredential,
+} from '../account-credential'
 import {
   CommitIdentityMode,
   ICommitIdentityEdit,
@@ -106,6 +109,8 @@ export class AccountsStore extends TypedBaseStore<ReadonlyArray<Account>> {
    * including those whose credentials couldn't be read or were unusable.
    */
   private persistedIdentities: ReadonlyArray<IAccountIdentity> = []
+  /** Keep persisted accounts recoverable when their keychain cannot be read. */
+  private readonly unloadedAccounts = new Map<string, IAccount>()
 
   public constructor(
     dataStore: IDataStore,
@@ -628,33 +633,42 @@ export class AccountsStore extends TypedBaseStore<ReadonlyArray<Account>> {
       }
 
       const key = getKeyForAccount(accountWithoutToken)
+      let stored: string | null
       try {
-        const stored = await this.getStoredCredentialForAccount(
-          accountWithoutToken
-        )
-        const credential = deserializeAccountCredential(stored)
-        if (credential === null && stored !== null) {
-          removedInvalidAccounts = true
-          try {
-            await this.secureStore.deleteItem(key, account.login)
-          } catch {
-            log.error('Unable to remove unusable GitHub credentials.')
-            this.emitError(
-              new Error('Unable to remove unusable GitHub credentials.')
-            )
-          }
-          continue
-        }
-        const loaded = accountWithoutToken.withToken(
-          credential?.accessToken ?? ''
-        )
-        const restored = this.credentials.restore(loaded, credential)
-        accountsByKey.set(getAccountKey(restored), restored)
+        stored = await this.getStoredCredentialForAccount(accountWithoutToken)
       } catch (e) {
         log.error(`Error getting token for '${key}'. Skipping.`, e)
 
+        this.unloadedAccounts.set(getAccountKey(account), account)
+        this.emitError(e)
+        continue
+      }
+
+      let credential: AccountCredential = null
+      try {
+        credential = deserializeAccountCredential(stored)
+      } catch (e) {
+        // The keychain was readable, but the credential is malformed. Do not
+        // repeatedly restore it on startup as if the keychain were locked.
         this.emitError(e)
       }
+      if (credential === null && stored !== null) {
+        removedInvalidAccounts = true
+        try {
+          await this.secureStore.deleteItem(key, account.login)
+        } catch {
+          log.error('Unable to remove unusable GitHub credentials.')
+          this.emitError(
+            new Error('Unable to remove unusable GitHub credentials.')
+          )
+        }
+        continue
+      }
+      const loaded = accountWithoutToken.withToken(
+        credential?.accessToken ?? ''
+      )
+      const restored = this.credentials.restore(loaded, credential)
+      accountsByKey.set(getAccountKey(restored), restored)
     }
 
     this.accounts = sortAccounts([...accountsByKey.values()])
@@ -675,9 +689,16 @@ export class AccountsStore extends TypedBaseStore<ReadonlyArray<Account>> {
       ),
     }
     this.saveCommitIdentitySettings()
-    const usersWithoutTokens = this.accounts.map(account =>
-      account.withToken('')
-    )
+    for (const account of this.accounts) {
+      this.unloadedAccounts.delete(getAccountKey(account))
+    }
+    const usersWithoutTokens = [
+      ...this.accounts.map(account => account.withToken('')),
+      ...Array.from(this.unloadedAccounts.values(), account => ({
+        ...account,
+        token: '',
+      })),
+    ]
     this.dataStore.setItem('users', JSON.stringify(usersWithoutTokens))
 
     this.emitUpdate(this.accounts)

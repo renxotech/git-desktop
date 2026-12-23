@@ -13,7 +13,7 @@ import { isGHE } from './endpoint-capabilities'
  * already in the canonical format.
  */
 export function getMigratedGHEEndpoint(endpoint: string): string | undefined {
-  if (!isGHE(endpoint)) {
+  if (!URL.canParse(endpoint) || !isGHE(endpoint)) {
     return undefined
   }
 
@@ -34,7 +34,7 @@ export function getMigratedGHEEndpoint(endpoint: string): string | undefined {
  * endpoints.
  */
 export function getLegacyGHEEndpoints(endpoint: string): ReadonlyArray<string> {
-  if (!isGHE(endpoint)) {
+  if (!URL.canParse(endpoint) || !isGHE(endpoint)) {
     return []
   }
 
@@ -44,6 +44,6 @@ export function getLegacyGHEEndpoints(endpoint: string): ReadonlyArray<string> {
     return []
   }
 
-  const htmlHostname = hostname.substring('api.'.length)
-  return [`https://${host}/`, `https://${htmlHostname}/api/v3`]
+  const htmlHost = host.substring('api.'.length)
+  return [`https://${host}/`, `https://${htmlHost}/api/v3`]
 }

@@ -24,6 +24,13 @@ describe('getEnterpriseAPIURL', () => {
       'https://ghes.example.com/api/v3'
     )
   })
+
+  it('preserves an existing GHE API hostname and port', () => {
+    assert.equal(
+      getEnterpriseAPIURL('https://api.whatever.ghe.com:8443/'),
+      'https://api.whatever.ghe.com:8443'
+    )
+  })
 })
 
 describe('getAPIEndpoint', () => {
@@ -86,6 +93,16 @@ describe('getLegacyGHEEndpoints', () => {
     assert.deepStrictEqual(
       getLegacyGHEEndpoints('https://ghes.example.com/api/v3'),
       []
+    )
+  })
+
+  it('looks up legacy credential endpoints on the same port', () => {
+    assert.deepStrictEqual(
+      getLegacyGHEEndpoints('https://api.whatever.ghe.com:8443'),
+      [
+        'https://api.whatever.ghe.com:8443/',
+        'https://whatever.ghe.com:8443/api/v3',
+      ]
     )
   })
 })

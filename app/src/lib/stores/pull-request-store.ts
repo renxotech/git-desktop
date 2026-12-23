@@ -21,11 +21,33 @@ export class PullRequestStore {
   protected readonly emitter = new Emitter()
   private readonly currentRefreshOperations = new Map<number, Promise<void>>()
   private readonly lastRefreshForRepository = new Map<number, number>()
+  private readonly cacheAccess = new Map<number, Promise<void>>()
 
   public constructor(
     private readonly db: PullRequestDatabase,
     private readonly repositoryStore: RepositoriesStore
   ) {}
+
+  /** Serialize cache reads/invalidation and writes, without holding a lock during API requests. */
+  private withCacheAccess<T>(
+    repository: GitHubRepository,
+    action: () => Promise<T>
+  ): Promise<T> {
+    const id = repository.dbID
+    const operation = (this.cacheAccess.get(id) ?? Promise.resolve()).then(
+      action
+    )
+    const tail = operation.then(
+      () => {},
+      () => {}
+    )
+    this.cacheAccess.set(id, tail)
+    return operation.finally(() => {
+      if (this.cacheAccess.get(id) === tail) {
+        this.cacheAccess.delete(id)
+      }
+    })
+  }
 
   private emitPullRequestsChanged(
     repository: GitHubRepository,
@@ -128,7 +150,18 @@ export class PullRequestStore {
       )
 
     if (updated !== null) {
-      return await this.storePullRequestsAndEmitUpdate(updated, repository)
+      if (
+        await this.storePullRequestsAndEmitUpdate(
+          updated,
+          repository,
+          lastUpdatedAt
+        )
+      ) {
+        return
+      }
+      // A cache read invalidated the cursor while the incremental request was
+      // in flight. A full fetch is required to recover unchanged open PRs too.
+      await this.fetchAndStoreOpenPullRequests(api, repository)
     } else {
       // If we fail to load updated pull requests either because
       // there's too many updated PRs since the last time we
@@ -145,7 +178,9 @@ export class PullRequestStore {
       // It's likely that there's at most a few hundred PRs open but
       // the number of merged PRs since the last time we fetched could
       // number in the thousands.
-      await this.db.deleteAllPullRequestsInRepository(repository)
+      await this.withCacheAccess(repository, () =>
+        this.db.deleteAllPullRequestsInRepository(repository)
+      )
       await this.fetchAndStoreOpenPullRequests(api, repository)
     }
   }
@@ -158,6 +193,12 @@ export class PullRequestStore {
 
   /** Gets all stored pull requests for the given repository. */
   public async getAll(repository: GitHubRepository) {
+    return this.withCacheAccess(repository, () =>
+      this.readCachedPullRequests(repository)
+    )
+  }
+
+  private async readCachedPullRequests(repository: GitHubRepository) {
     const records = await this.db.getAllPullRequestsInRepository(repository)
     const result = new Array<PullRequest>()
 
@@ -178,12 +219,13 @@ export class PullRequestStore {
       const headRepository = await getRepo(record.head.repoId)
       const baseRepository = await getRepo(record.base.repoId)
 
-      if (headRepository === null) {
-        return fatalError("head repository can't be null")
-      }
-
-      if (baseRepository === null) {
-        return fatalError("base repository can't be null")
+      if (headRepository === null || baseRepository === null) {
+        // Repository migration can coalesce duplicate IDs outside this cache.
+        // Clear stale entries and the timestamp so the next refresh reloads all.
+        log.warn(`Clearing stale pull request cache for ${repository.fullName}`)
+        await this.db.deleteAllPullRequestsInRepository(repository)
+        this.lastRefreshForRepository.delete(repository.dbID)
+        return []
       }
 
       result.push(
@@ -211,16 +253,46 @@ export class PullRequestStore {
 
   /**
    * Stores all pull requests that are open and deletes all that are merged
-   * or closed. Returns a value indicating whether an update notification
-   * has been emitted, see `storePullRequests` for more details.
+   * or closed. Returns false if an incremental refresh lost its cache cursor
+   * and must be replaced by a full refresh.
    */
   private async storePullRequestsAndEmitUpdate(
     pullRequestsFromAPI: ReadonlyArray<IAPIPullRequest>,
-    repository: GitHubRepository
+    repository: GitHubRepository,
+    expectedLastUpdated?: Date
   ) {
-    if (await this.storePullRequests(pullRequestsFromAPI, repository)) {
-      this.emitPullRequestsChanged(repository, await this.getAll(repository))
+    const result = await this.withCacheAccess(repository, async () => {
+      if (
+        expectedLastUpdated !== undefined &&
+        (await this.db.getLastUpdated(repository))?.getTime() !==
+          expectedLastUpdated.getTime()
+      ) {
+        return { complete: false, pullRequests: undefined }
+      }
+      if (!(await this.storePullRequests(pullRequestsFromAPI, repository))) {
+        // A full fetch can legitimately return no open PRs. Notify the UI
+        // even if there are no new rows after recovering an invalid cache.
+        return {
+          complete: true,
+          pullRequests:
+            expectedLastUpdated === undefined
+              ? await this.readCachedPullRequests(repository)
+              : undefined,
+        }
+      }
+      const pullRequests = await this.readCachedPullRequests(repository)
+      if (
+        expectedLastUpdated !== undefined &&
+        (await this.db.getLastUpdated(repository)) === null
+      ) {
+        return { complete: false, pullRequests: undefined }
+      }
+      return { complete: true, pullRequests }
+    })
+    if (result.pullRequests !== undefined) {
+      this.emitPullRequestsChanged(repository, result.pullRequests)
     }
+    return result.complete
   }
 
   /**

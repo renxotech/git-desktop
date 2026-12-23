@@ -2418,9 +2418,15 @@ export function getHTMLURL(endpoint: string): string {
  * https://example.ghe.com -> https://api.example.ghe.com
  */
 export function getEnterpriseAPIURL(endpoint: string): string {
-  const { host } = new window.URL(endpoint)
+  const { host, hostname } = new window.URL(endpoint)
 
-  return isGHE(endpoint) ? `https://api.${host}` : `https://${host}/api/v3`
+  if (isGHE(endpoint)) {
+    return hostname.startsWith('api.')
+      ? `https://${host}`
+      : `https://api.${host}`
+  }
+
+  return `https://${host}/api/v3`
 }
 
 export const getAPIEndpoint = (endpoint: string) =>
